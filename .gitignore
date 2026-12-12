@@ -13,6 +13,7 @@ data/raw/*
 
 # Large processed artifacts and model checkpoints
 data/processed/*.parquet
+data/processed/*.npz
 checkpoints/
 *.pt
 *.pth

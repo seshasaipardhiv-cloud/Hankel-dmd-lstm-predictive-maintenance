@@ -87,6 +87,20 @@ eda:
   window_len_estimate: 30
   horizon_estimate: 20
 
+regimes:
+  n_regimes: 6
+  n_init: 20
+
+scaling:
+  eps: 1.0e-8
+
+windowing:
+  window_len: 30
+  max_horizon: 20
+  stride_train: 1
+  stride_eval: 1
+  include_op_settings: false
+
 paths:
   raw_dir: data/raw
   processed_dir: data/processed

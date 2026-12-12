@@ -1,0 +1,86 @@
+tuning_criterion: mean_val_rmse_cum20_engine_equal
+stride_eval_tuning: 5
+seeds:
+- 0
+- 1
+- 2
+- 3
+- 4
+local:
+  mode: local
+  global_scope: null
+  q: 10
+  rank: 3
+  reg: 0.1
+  mean_val_rmse_cum20: 0.07894156609112198
+  std_val_rmse_cum20: 0.00025155635605456095
+  per_seed_winners:
+  - seed: 0
+    global_scope: none
+    q: 10
+    rank: '3'
+    reg: 0.1
+    val_rmse_cum20: 0.07871454891671627
+  - seed: 1
+    global_scope: none
+    q: 10
+    rank: '3'
+    reg: 0.1
+    val_rmse_cum20: 0.07888447382004153
+  - seed: 2
+    global_scope: none
+    q: 10
+    rank: '3'
+    reg: 0.1
+    val_rmse_cum20: 0.07929906039554005
+  - seed: 3
+    global_scope: none
+    q: 10
+    rank: '3'
+    reg: 0.1
+    val_rmse_cum20: 0.07872071173597385
+  - seed: 4
+    global_scope: none
+    q: 10
+    rank: '3'
+    reg: 0.1
+    val_rmse_cum20: 0.0790890355873382
+global:
+  mode: global
+  global_scope: per_dataset
+  q: 15
+  rank: 0.99
+  reg: 1.0
+  mean_val_rmse_cum20: 0.07484000582435421
+  std_val_rmse_cum20: 0.00026846128548813823
+  per_seed_winners:
+  - seed: 0
+    global_scope: per_dataset
+    q: 15
+    rank: '20'
+    reg: 1.0
+    val_rmse_cum20: 0.07480284170759466
+  - seed: 1
+    global_scope: per_dataset
+    q: 15
+    rank: '40'
+    reg: 1.0
+    val_rmse_cum20: 0.07481117025385282
+  - seed: 2
+    global_scope: per_dataset
+    q: 15
+    rank: '40'
+    reg: 1.0
+    val_rmse_cum20: 0.07524581715118453
+  - seed: 3
+    global_scope: per_dataset
+    q: 15
+    rank: '0.99'
+    reg: 1.0
+    val_rmse_cum20: 0.07450096120988808
+  - seed: 4
+    global_scope: per_dataset
+    q: 15
+    rank: '0.99'
+    reg: 1.0
+    val_rmse_cum20: 0.07482623696727166

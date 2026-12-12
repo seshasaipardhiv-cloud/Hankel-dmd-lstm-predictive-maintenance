@@ -301,6 +301,22 @@ class LazyWindowStore:
                 raise KeyError(f"Unsupported filter key: {key!r}")
         return sub.reset_index(drop=True)
 
+    def iter_engine_trajectories(
+        self,
+        split: str = "train",
+    ) -> Iterator[dict[str, Any]]:
+        """Yield per-engine scaled arrays sequentially without mixing engines."""
+        for uid in sorted(self.engines.keys()):
+            traj = self.engines[uid]
+            if traj.split != split:
+                continue
+            yield {
+                "engine_uid": traj.engine_uid,
+                "dataset": traj.dataset,
+                "source": traj.source,
+                "sensors_scaled": traj.sensors_scaled,
+            }
+
     def iter_arrays(
         self,
         split: str,

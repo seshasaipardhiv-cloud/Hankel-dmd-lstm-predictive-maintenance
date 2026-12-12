@@ -52,6 +52,7 @@ def run_evaluation(
     include_per_sensor: bool = False,
     chunk_size: int = 4096,
     noise_seed: int | None = None,
+    stride: int | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Evaluate a fitted ``Forecaster`` with engine-equal weighting and strict guards.
 
@@ -101,9 +102,8 @@ def run_evaluation(
         else LazyWindowStore(seed=seed, sensor_set=sensor_set)
     )
 
-    stride_eval = int(cfg["windowing"].get("stride_eval", 1))
-    stride_train = int(cfg["windowing"].get("stride_train", 1))
-    stride = stride_train if split == "train" else stride_eval
+    stride_eval = int(stride) if stride is not None else int(active_store.stride_eval)
+    stride_train = int(stride) if stride is not None else int(active_store.stride_train)
 
     idx_df = active_store.build_window_index(
         horizon=max_h,
@@ -206,7 +206,11 @@ def run_evaluation(
             xb_in = xb
 
         with track_timing_and_memory(label=f"{model.name}_predict") as t_pred:
-            preds = model.predict(xb_in)
+            if getattr(model, "requires_dataset_ids", False):
+                ds_batch = filtered_idx.iloc[start:end]["dataset"].tolist()
+                preds = model.predict(xb_in, datasets=ds_batch)
+            else:
+                preds = model.predict(xb_in)
         predict_wall_time += t_pred.wall_time_sec
         predict_peak_mem = max(predict_peak_mem, t_pred.peak_memory_mb)
 

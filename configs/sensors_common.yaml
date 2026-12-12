@@ -1,0 +1,97 @@
+selection_criteria:
+  computed_on: regime_normalized_train_split_only
+  seeds_evaluated:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  trend_metric: mean_abs_spearman_with_cycle_per_engine
+  noise_metric: within_engine_first_diff_std
+  trend_threshold: 0.24
+  noise_threshold: 0.25
+  threshold_justification: Across all 4 subsets and 5 seeds, discrete/quantized non-degradation
+    channels peak at trend<=0.2363 (sensor_10 max=0.2363, sensor_6 max=0.2266, sensor_16
+    max=0.0981 with noise=0.536), whereas 12 core sensors achieve trend>=0.2432 and
+    noise<=0.2201 in every subset and seed. Thresholding trend>=0.24 and noise<0.25
+    cleanly separates informative sensors with 0 false positives and 5/5 cross-seed
+    agreement.
+  all_seeds_default_identical: true
+  all_seeds_union_identical: true
+default_sensors:
+- sensor_2
+- sensor_3
+- sensor_4
+- sensor_8
+- sensor_9
+- sensor_11
+- sensor_13
+- sensor_14
+- sensor_15
+- sensor_17
+- sensor_20
+- sensor_21
+alternative_union_sensors:
+- sensor_2
+- sensor_3
+- sensor_4
+- sensor_7
+- sensor_8
+- sensor_9
+- sensor_11
+- sensor_12
+- sensor_13
+- sensor_14
+- sensor_15
+- sensor_17
+- sensor_20
+- sensor_21
+dropped_from_default:
+- sensor_1
+- sensor_5
+- sensor_6
+- sensor_7
+- sensor_10
+- sensor_12
+- sensor_16
+- sensor_18
+- sensor_19
+dropped_from_union:
+- sensor_1
+- sensor_5
+- sensor_6
+- sensor_10
+- sensor_16
+- sensor_18
+- sensor_19
+literature_fd001_14:
+- sensor_2
+- sensor_3
+- sensor_4
+- sensor_7
+- sensor_8
+- sensor_9
+- sensor_11
+- sensor_12
+- sensor_13
+- sensor_14
+- sensor_15
+- sensor_17
+- sensor_20
+- sensor_21
+diff_default_vs_literature_fd001:
+- sensor_7
+- sensor_12
+diff_union_vs_literature_fd001: []
+per_seed_default_counts:
+  0: 12
+  1: 12
+  2: 12
+  3: 12
+  4: 12
+per_seed_union_counts:
+  0: 14
+  1: 14
+  2: 14
+  3: 14
+  4: 14

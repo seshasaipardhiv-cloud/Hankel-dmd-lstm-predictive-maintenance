@@ -1,6 +1,6 @@
 # Hankel-DMD vs LSTM for Multivariate Machine Degradation Forecasting
 
-Research scaffold and Stage 1 / Stage 1B data foundation for comparing **Hankel Dynamic Mode Decomposition (Hankel-DMD)** against **LSTM** models on multivariate engine degradation trajectories from the **NASA C-MAPSS** turbofan engine simulation dataset (`FD001`–`FD004`).
+Research scaffold and data/preprocessing pipeline (Stages 1, 1B, and 2) for comparing **Hankel Dynamic Mode Decomposition (Hankel-DMD)** against **LSTM** models on multivariate engine degradation trajectories from the **NASA C-MAPSS** turbofan engine simulation dataset (`FD001`–`FD004`).
 
 ## Project Structure
 
@@ -8,15 +8,20 @@ Research scaffold and Stage 1 / Stage 1B data foundation for comparing **Hankel 
 hankel-vs-lstm/
 ├── README.md
 ├── .gitignore
-├── pyproject.toml                       # Pinned Stage 1/1B dependencies (no torch/pydmd yet)
+├── pyproject.toml                       # Pinned dependencies (no torch/pydmd yet)
 ├── configs/
-│   └── base.yaml                        # Seeds, relative paths, FD001-FD004 config, split ratios
+│   ├── base.yaml                        # Seeds, paths, FD001-FD004 config, regimes, windowing
+│   └── sensors_common.yaml              # Regime-normalized train-only common & union sensor sets
 ├── data/
-│   ├── raw/                             # Original NASA C-MAPSS archive, txt files (gitignored), SOURCE.md
+│   ├── raw/                             # Raw C-MAPSS archive & txt files (gitignored), SOURCE.md
 │   ├── processed/
 │   │   ├── cmapss_unified.parquet       # Unified FD001-FD004 table (gitignored)
 │   │   ├── cmapss_unified_summary.csv   # Tracked per-(dataset, source) summary & window counts
-│   │   └── sensor_selection.csv         # Train-only FD001 sensor selection table
+│   │   ├── regimes/                     # Fitted KMeans regime centroids & counts per seed (JSON)
+│   │   ├── scalers/                     # Fitted per-(seed, regime, sensor) scalers + OOR counts
+│   │   ├── sensor_selection.csv         # Stage 1 train-only FD001 sensor selection table
+│   │   ├── sensor_selection_unified.csv # Stage 2 regime-normalized metrics across FD001-FD004
+│   │   └── windows_summary.csv          # Window counts per (seed, dataset, source, split)
 │   └── splits/
 │       ├── fd001_split_seed{42..404}.json       # Stage 1 FD001 train_full-only splits (100 engines)
 │       ├── cmapss_unified_split_seed{0..4}.json # Stage 1B stratified unified splits (1,416 engines)
@@ -33,7 +38,11 @@ hankel-vs-lstm/
 │   │   ├── loader.py                    # C-MAPSS parser, validator, unclipped RUL helpers
 │   │   ├── unified.py                   # Unified FD001-FD004 Parquet builder & window counter
 │   │   ├── splits.py                    # Engine-level & stratified splits + nested subsets
-│   │   └── ncmapss.py                   # N-CMAPSS variable schema, X_v/theta guardrails, aggregator
+│   │   ├── regimes.py                   # Train-only KMeans (k=6) operating-regime clustering
+│   │   ├── scaling.py                   # Train-only per-(regime, sensor) min-max scaling & inverse
+│   │   ├── sensors.py                   # Cross-subset, cross-seed regime-normalized sensor selector
+│   │   ├── windows.py                   # Lazy float32 window store & chunked (X, Y, regime) slicer
+│   │   └── ncmapss.py                   # N-CMAPSS schema, X_v/theta guardrails, flight aggregator
 │   └── utils/
 │       ├── __init__.py
 │       ├── config.py                    # Relative-path YAML config resolver
@@ -41,53 +50,53 @@ hankel-vs-lstm/
 └── tests/
     ├── test_loader.py                   # Stage 1 loader, validation, and hand-checked RUL tests
     ├── test_splits.py                   # Stage 1 split disjointness, coverage, determinism, nesting
-    └── test_unified.py                  # Stage 1B unified counts, truncated life, stratification, N-CMAPSS
+    ├── test_unified.py                  # Stage 1B unified counts, truncated life, stratification, N-CMAPSS
+    └── test_stage2.py                   # Stage 2 regimes, scalers, inverse round-trip, lazy windows
 ```
 
 ## Environment Setup
 
-Stage 1 / 1B runs on Python 3.11 inside `.venv` with pinned versions in `pyproject.toml`. Model training dependencies (`torch`, `pydmd`) are intentionally deferred until Stage 2.
+Stages 1–2 run on Python 3.11 inside `.venv` with pinned versions in `pyproject.toml`. Model training dependencies (`torch`, `pydmd`) remain omitted until Stage 3.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 ```
 
-## Reproducing Stage 1B Artifacts
+## Reproducing Stage 2 Artifacts
 
 ```powershell
-# 1. Build unified FD001-FD004 Parquet table and summary CSV
-.\.venv\Scripts\python.exe -m src.data.unified
+# 1. Fit & verify operating regimes (k=6) strictly on TRAIN-split engines (seeds 0-4)
+.\.venv\Scripts\python.exe -m src.data.regimes
 
-# 2. Generate Stage 1 and Stage 1B stratified splits (seeds 0-4) + nested subsets
-.\.venv\Scripts\python.exe -m src.data.splits
+# 2. Fit per-(seed, regime, sensor) min-max scalers & audit out-of-range val/test counts
+.\.venv\Scripts\python.exe -m src.data.scaling
 
-# 3. Execute the expanded EDA notebook in-place
-.\.venv\Scripts\python.exe -m nbconvert --to notebook --execute --inplace notebooks/02_eda_expanded.ipynb
+# 3. Compute regime-normalized common sensors across FD001-FD004 and seeds 0-4
+.\.venv\Scripts\python.exe -m src.data.sensors
 
-# 4. Run full pytest suite
+# 4. Generate lazy window counts summary (window_len=30, horizon=20, stride=1)
+.\.venv\Scripts\python.exe -m src.data.windows
+
+# 5. Run complete test suite
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-## Engine-Level Splits & Official `test_FD00X` Usage
+## Lazy Windowing & Inverse Scaling Protocol
 
-- All splits operate strictly at the **engine ID level** so rows from different engines never mix and rows from the same engine never cross split boundaries.
-- **Stage 1 (`fd001_split_seed{42,101,202,303,404}.json`):** Splits the 100 `train_FD001` engines `70/15/15` (`70/15/15`) with nested subsets at `25/50/75/100%` (`18/35/53/70`).
-- **Stage 1B (`cmapss_unified_split_seed{0..4}.json` & `fd00{1..4}_split_seed{0..4}.json`):** Splits all `1,416` C-MAPSS engines (`709 train_full` + `707 test_truncated`) `70/15/15` (`991 / 212 / 213`) **stratified by `(dataset, source)`**, with stratified nested training subsets at `5 / 10 / 25 / 50 / 75 / 100%` (`52 / 98 / 251 / 496 / 747 / 991` engines).
+- `LazyWindowStore` (`src/data/windows.py`) retains only per-engine scaled `float32` trajectories in memory (**15.68 MB** across all 1,416 engines) and never writes materialized `X` or `Y` arrays to disk.
+- `iter_arrays(...)` yields `(X_chunk, Y_chunk, target_regime_ids_chunk)` in configurable chunks (`get_arrays(...)` concatenates chunks on demand for small subsets/evaluation).
+- **Important (`target_regime_ids`):** `target_regime_ids` of shape `(N, horizon)` holds the true observed operating regime of each target cycle and is used **strictly for inverse-transforming predictions and targets back to original physical sensor units** during error reporting. Operating regimes are **never** forecast.
+- When `windowing.include_op_settings: true`, scaled `op_setting_1..3` are appended to `X` as extra input channels (`(N, 30, F+3)`) and are never included in `Y` (`(N, horizon, F)`).
 
 ## Decisions
 
-1. **`data.use_truncated_for_forecasting` (`true` by default):** Including the `707` truncated `test_FD001..test_FD004` engines (`source = "test_truncated"`) expands usable forecasting trajectories from `100` to `1,416` engines (`196,590` usable `(30, 20)` windows). **Consequence:** truncated engines allocated into train/val/test forecasting splits **can no longer be used for the future RUL evaluation extension without contamination**. Setting `data.use_truncated_for_forecasting: false` in `configs/base.yaml` restores the original `train_full`-only protocol (`709` engines across `FD001..FD004`).
-2. **No Imputation Beyond Last Observed Cycle (`observed` flag):** Truncated engines carry `life_total = last_observed_cycle + RUL` and `life_fraction = cycle / life_total` with `observed = True` strictly on actually recorded cycles. No rows are synthesized or extended past `last_observed_cycle`. Stage 2 windowing must restrict every `(input_window, target_horizon)` sample to contiguous `observed == True` cycles within a single `engine_uid`.
-3. **Collision-Free Global `engine_uid`:** Because both `train_FD00X.txt` and `test_FD00X.txt` number engines starting at `1`, `engine_uid` uses `{dataset}_{train|test}_{engine_id}` (e.g., `FD001_train_1` vs `FD001_test_1`) to guarantee global uniqueness across all `1,416` engines.
-4. **FD004 Engine Count Discrepancy (`249 / 248` vs `248 / 249`):** NASA's bundled `readme.txt` transposes FD004's trajectory counts (`248` train / `249` test). Verification of the official `CMAPSSData.zip` files confirms `train_FD004.txt` has **249** contiguous engines (`1..249`, `61,249` rows) while `test_FD004.txt` and `RUL_FD004.txt` have **248** engines (`1..248`, `41,214` rows). `configs/base.yaml` encodes the verified file counts (`249/248`).
-5. **Leakage-Free EDA & Deferred `regime_id` / Scaling:** All EDA summaries, regime cluster fits (`KMeans`), and constant-sensor checks in `notebooks/01_eda_fd001.ipynb` and `notebooks/02_eda_expanded.ipynb` are computed strictly on TRAIN-split engines. `regime_id` is initialized to `<NA>` (`Int64`) in `cmapss_unified.parquet` so Stage 2 fits regime centroids and scalers strictly on train engines.
-6. **Programmatic Sensor Constancy & Fault-Mode Differences:** With `std < 0.01` on train-split engines:
-   - `FD001` (1 condition, HPC fault): 7 constant/near-constant sensors (`s1, s5, s6, s10, s16, s18, s19`).
-   - `FD003` (1 condition, HPC + Fan faults): 6 constant sensors (`s1, s5, s10, s16, s18, s19`); `s6` (`P15`) varies slightly (`std > 0.01`) due to Fan degradation.
-   - `FD002` & `FD004` (6 operating regimes): Raw `std` is inflated by regime switching (only `s16` has raw `std < 0.01`), whereas within-regime `std` on train engines recovers the same constant structure (`7` sensors `< 0.01` in `FD002`, `6` strict `< 0.01` in `FD004` with `s6` at `0.0151`). Scaling choices are deferred to Stage 2.
-7. **Tier B (N-CMAPSS) Safety Check & Guardrails:** Direct download from the official NASA PCoE / PHM Society link (`phm-datasets.s3.amazonaws.com/NASA/17.+...zip`) returned `HTTP 403 Forbidden`, and `data.nasa.gov/docs/legacy/N-CMAPSS.zip` returned `404` (C: free space = `122.16 GB`; reported compressed archive size ~`12–15.7 GB`). Per safety rules, no unverified mirror download was started. `src/data/ncmapss.py` codifies the architectural rules for N-CMAPSS if raw `.h5` files are provided later:
-   - **Allowed inputs:** Measured sensors (`X_s`, 14 channels) and scenario descriptors (`W`: `alt, Mach, TRA, T2`) only; virtual sensors (`X_v`, 14 channels) and hidden health parameters (`theta`, 10 channels) are strictly excluded by name.
-   - **Cycle-level aggregation:** Each flight `(unit, cycle)` is aggregated to one row via `mean` of `W` and `(mean, std)` of `X_s`, preserving intra-flight variance across climb/cruise/descent without requiring phase segmentation.
-   - **Separation & Splits:** N-CMAPSS remains a separate data family (`ncmapss_cycle_level.parquet`, never merged into C-MAPSS), using only `dev` units for `70/15/15` engine-level splits and keeping official `test` units reserved.
-8. **Relative Configuration Paths & Seed Logging:** All paths in `configs/base.yaml` are relative to the project root, resolved dynamically via `src.utils.config.resolve_path`, and every split/sampling step logs its seed via `src.utils.seed.set_seed`.
+1. **`data.use_truncated_for_forecasting` (`true` by default):** Including the `707` truncated `test_FD001..test_FD004` engines (`source = "test_truncated"`) expands usable forecasting trajectories from `100` to `1,416` engines (`196,590` usable `(30, 20)` windows). **Consequence:** truncated engines allocated into forecasting splits **can no longer be used for the future RUL evaluation extension without contamination**. Setting `data.use_truncated_for_forecasting: false` in `configs/base.yaml` restores the `train_full`-only protocol (`709` engines across `FD001..FD004`).
+2. **No Imputation Beyond Last Observed Cycle (`observed` flag):** Truncated engines carry `life_total = last_observed_cycle + RUL` and `life_fraction = cycle / life_total` with `observed = True` strictly on recorded cycles. `LazyWindowStore` skips engines shorter than `window_len + horizon` (`54` short truncated engines with `< 50` cycles at `horizon=20`) and never produces a window extending past `last_observed_cycle`.
+3. **Collision-Free Global `engine_uid`:** Uses `{dataset}_{train|test}_{engine_id}` to prevent collisions between `train_FD00X` and `test_FD00X` IDs across all `1,416` engines.
+4. **FD004 Engine Count Discrepancy (`249 / 248` vs `248 / 249`):** NASA's bundled `readme.txt` transposes FD004's counts; actual files contain **249** train engines (`61,249` rows) and **248** test engines (`41,214` rows, `248` RUL lines). `configs/base.yaml` uses the verified counts.
+5. **Canonical Operating-Regime Clustering (`src/data/regimes.py`):** `KMeans(k=6)` is fit strictly on TRAIN-split `op_setting_1..3` rows per seed and centroids are sorted lexicographically so `regime_id=0` consistently maps to `(0, 0, 100)` across all 5 seeds (`FD001` and `FD003` fall exclusively into `regime_id=0`; `FD002` and `FD004` span all 6 regimes with centroid separation `768x` intra-cluster radius).
+6. **Per-(Regime, Sensor) Min-Max Scaling (`src/data/scaling.py`):** Fit strictly on TRAIN-split rows per seed; degenerate `(regime, sensor)` ranges (`raw_range < 1e-8`) use `scale = 1e-8` and are logged (`sensor_1, 5, 18, 19` in all 6 regimes; `sensor_16` in regimes `0, 3, 4, 5`). Values outside `[0, 1]` on val/test (`0.0024%–0.0148%`) are counted and never clipped. Global TRAIN min-max bounds for `op_setting_1..3` are also stored for optional `include_op_settings=true`.
+7. **Common Sensor Selection (`configs/sensors_common.yaml`):** On regime-normalized TRAIN-split engines across all 4 subsets and 5 seeds, thresholding `trend >= 0.24` and `noise < 0.25` sits cleanly above all discrete/quantized non-degradation channels (`sensor_10` max `0.2363`, `sensor_6` max `0.2266`, `sensor_16` max `0.0981` with `noise = 0.535`). Across all 5 seeds `0–4`, the **default intersection** yields **12 sensors** (`2, 3, 4, 8, 9, 11, 13, 14, 15, 17, 20, 21`) and the **alternative union** yields **14 sensors** (adding `sensor_7, sensor_12`, matching the classic FD001 literature set). `sensor_7` and `sensor_12` fall just below `0.24` in `FD002` (`0.212`, `0.229`) because pooled `regime 0` min-max scaling mixes `FD001/FD003` fault ranges with `FD002`, inducing slight inter-regime offset shifts.
+8. **Tier B (N-CMAPSS) Safety Check & Guardrails:** Official S3 archive returned `403` and legacy `N-CMAPSS.zip` returned `404`; `src/data/ncmapss.py` codifies `W + X_s` input guardrails (excluding `X_v` and `theta`) and per-flight `(mean, std)` cycle aggregation if local `.h5` files are provided later.
+9. **Relative Configuration Paths & Seed Logging:** All paths resolve relative to repo root via `src.utils.config.resolve_path` and every stochastic step sets/logs seeds via `src.utils.seed.set_seed`.

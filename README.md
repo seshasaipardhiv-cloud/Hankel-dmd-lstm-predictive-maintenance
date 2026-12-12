@@ -56,12 +56,28 @@ hankel-vs-lstm/
 
 ## Environment Setup
 
-Stages 1–3 run on Python 3.11 inside `.venv` with pinned versions in `pyproject.toml`. Model training dependencies (`torch`, `pydmd`) remain omitted until Stage 4.
+Stages 1–4 run on Python 3.11 inside `.venv` with pinned versions in `pyproject.toml` (`pydmd==2025.8.1` added for Stage 4 cross-checks; `torch` deferred until Stage 5).
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 ```
+
+## Reproducing Stage 4 Hankel-DMD
+
+```powershell
+# Grid-search local & global Hankel-DMD on val (seeds 0-4), write configs/hankel_dmd_best.yaml,
+# evaluate on full stride=1 val splits, run stabilization ablation, and plot comparisons
+.\.venv\Scripts\python.exe -m src.eval.run_dmd
+
+# Run complete test suite (Stages 1-4)
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+- **Delay Stacking Convention (`src/models/hankel_dmd.py`):** Each delay state is stacked latest-first as `z_t = [x_t; x_{t-1}; ...; x_{t-q+1}]` in `R^{q*F}` so the first `F` rows represent the current cycle `t` (`m = W - q + 1 >= 3` delay states per 30-cycle window).
+- **Local vs Global Modes:** `mode='local'` fits per-window Exact DMD independently in batched NumPy (`fit()` is a no-op). `mode='global'` pools consecutive pairs `(z_t, z_{t+1})` strictly within TRAIN-split engines (never across engine boundaries) via either `global_scope='pooled'` or `global_scope='per_dataset'`.
+- **Dataset-Identity Assumption (`global_scope='per_dataset'`):** Validation tuning selected `per_dataset` (`FD001..FD004` each get a dedicated global operator), which assumes the subset/dataset identity (`FD001..FD004`) is known at inference time when routing a window to its corresponding operator.
+- **Eigenvalue Growth & Stabilization:** Mild growth modes (`max|eig| ≈ 1.017` local, `1.021` global) reflect genuine accelerating degradation over 20 cycles; optional stabilization (`|lambda| <= 1.0`, default off) degraded validation RMSE in both modes (`0.0758 -> 0.0772` global; `0.0800 -> 0.0804` local).
 
 ## Reproducing Stage 3 Baselines & Evaluation Harness
 

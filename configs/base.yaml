@@ -1,0 +1,40 @@
+project_name: hankel-vs-lstm
+
+dataset:
+  name: FD001
+  train_file: train_FD001.txt
+  test_file: test_FD001.txt
+  rul_file: RUL_FD001.txt
+  expected_train_engines: 100
+  expected_test_engines: 100
+  n_op_settings: 3
+  n_sensors: 21
+
+seed: 42
+split_seeds:
+  - 42
+  - 101
+  - 202
+  - 303
+  - 404
+
+splits:
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  nested_fractions:
+    - 0.25
+    - 0.50
+    - 0.75
+    - 1.00
+
+eda:
+  n_example_engines: 10
+  constant_std_threshold: 0.01
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  splits_dir: data/splits
+  reports_dir: reports
+  figures_dir: reports/figures

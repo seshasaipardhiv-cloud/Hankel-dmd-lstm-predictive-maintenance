@@ -1,0 +1,19 @@
+# Virtual environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Raw datasets stay local and immutable (track provenance log only)
+data/raw/*
+!data/raw/SOURCE.md
+
+# Large processed artifacts and model checkpoints
+data/processed/*.parquet
+checkpoints/
+*.pt
+*.pth
+*.ckpt

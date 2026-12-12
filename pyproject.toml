@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hankel-vs-lstm"
+version = "0.1.0"
+description = "Hankel-DMD vs LSTM for Multivariate Machine Degradation Forecasting on NASA C-MAPSS"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "numpy==2.4.6",
+  "scipy==1.17.1",
+  "pandas==3.1.2",
+  "scikit-learn==1.9.1",
+  "matplotlib==3.11.2",
+  "plotly==7.2.0",
+  "pytest==9.2.0",
+  "pyyaml==6.0.4",
+  "jupyter==1.1.1",
+]
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

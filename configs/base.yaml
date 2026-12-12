@@ -10,6 +10,46 @@ dataset:
   n_op_settings: 3
   n_sensors: 21
 
+data:
+  use_truncated_for_forecasting: true
+  subsets:
+    FD001:
+      train_file: train_FD001.txt
+      test_file: test_FD001.txt
+      rul_file: RUL_FD001.txt
+      expected_train_engines: 100
+      expected_test_engines: 100
+      expected_train_rows: 20631
+      expected_test_rows: 13096
+      expected_regimes: 1
+    FD002:
+      train_file: train_FD002.txt
+      test_file: test_FD002.txt
+      rul_file: RUL_FD002.txt
+      expected_train_engines: 260
+      expected_test_engines: 259
+      expected_train_rows: 53759
+      expected_test_rows: 33991
+      expected_regimes: 6
+    FD003:
+      train_file: train_FD003.txt
+      test_file: test_FD003.txt
+      rul_file: RUL_FD003.txt
+      expected_train_engines: 100
+      expected_test_engines: 100
+      expected_train_rows: 24720
+      expected_test_rows: 16596
+      expected_regimes: 1
+    FD004:
+      train_file: train_FD004.txt
+      test_file: test_FD004.txt
+      rul_file: RUL_FD004.txt
+      expected_train_engines: 249
+      expected_test_engines: 248
+      expected_train_rows: 61249
+      expected_test_rows: 41214
+      expected_regimes: 6
+
 seed: 42
 split_seeds:
   - 42
@@ -17,6 +57,12 @@ split_seeds:
   - 202
   - 303
   - 404
+expanded_split_seeds:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
 
 splits:
   train_ratio: 0.70
@@ -27,10 +73,19 @@ splits:
     - 0.50
     - 0.75
     - 1.00
+  expanded_nested_fractions:
+    - 0.05
+    - 0.10
+    - 0.25
+    - 0.50
+    - 0.75
+    - 1.00
 
 eda:
   n_example_engines: 10
   constant_std_threshold: 0.01
+  window_len_estimate: 30
+  horizon_estimate: 20
 
 paths:
   raw_dir: data/raw

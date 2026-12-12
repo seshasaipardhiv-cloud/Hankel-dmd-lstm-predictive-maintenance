@@ -1,0 +1,9 @@
+dataset,source,n_engines,n_rows,min_observed_cycles,mean_observed_cycles,max_observed_cycles,min_life_total,mean_life_total,max_life_total,usable_windows_w30_h20
+FD001,test_truncated,100,13096,31,130.96,303,141,206.48,341,8255
+FD001,train_full,100,20631,128,206.31,362,128,206.31,362,15731
+FD002,test_truncated,259,33991,21,131.24,367,126,212.42,378,21584
+FD002,train_full,260,53759,128,206.77,378,128,206.77,378,41019
+FD003,test_truncated,100,16596,38,165.96,475,137,241.28,484,11717
+FD003,train_full,100,24720,145,247.2,525,145,247.2,525,19820
+FD004,test_truncated,248,41214,19,166.19,486,126,252.74,554,29416
+FD004,train_full,249,61249,128,245.98,543,128,245.98,543,49048

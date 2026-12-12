@@ -1,5 +1,4 @@
 project_name: hankel-vs-lstm
-
 dataset:
   name: FD001
   train_file: train_FD001.txt
@@ -9,7 +8,6 @@ dataset:
   expected_test_engines: 100
   n_op_settings: 3
   n_sensors: 21
-
 data:
   use_truncated_for_forecasting: true
   subsets:
@@ -49,58 +47,76 @@ data:
       expected_train_rows: 61249
       expected_test_rows: 41214
       expected_regimes: 6
-
 seed: 42
 split_seeds:
-  - 42
-  - 101
-  - 202
-  - 303
-  - 404
+- 42
+- 101
+- 202
+- 303
+- 404
 expanded_split_seeds:
-  - 0
-  - 1
-  - 2
-  - 3
-  - 4
-
+- 0
+- 1
+- 2
+- 3
+- 4
 splits:
-  train_ratio: 0.70
+  train_ratio: 0.7
   val_ratio: 0.15
   test_ratio: 0.15
   nested_fractions:
-    - 0.25
-    - 0.50
-    - 0.75
-    - 1.00
+  - 0.25
+  - 0.5
+  - 0.75
+  - 1.0
   expanded_nested_fractions:
-    - 0.05
-    - 0.10
-    - 0.25
-    - 0.50
-    - 0.75
-    - 1.00
-
+  - 0.05
+  - 0.1
+  - 0.25
+  - 0.5
+  - 0.75
+  - 1.0
 eda:
   n_example_engines: 10
   constant_std_threshold: 0.01
   window_len_estimate: 30
   horizon_estimate: 20
-
 regimes:
   n_regimes: 6
   n_init: 20
-
 scaling:
-  eps: 1.0e-8
-
+  eps: 1.0e-08
 windowing:
   window_len: 30
   max_horizon: 20
   stride_train: 1
   stride_eval: 1
   include_op_settings: false
-
+baselines:
+  linear_trend_k: 30
+  linear_trend_k_candidates:
+  - 3
+  - 5
+  - 10
+  - 15
+  - 20
+  - 30
+evaluation:
+  horizons_report:
+  - 1
+  - 5
+  - 10
+  - 20
+  mape_eps: 0.05
+  life_fraction_bins:
+  - 0.0
+  - 0.33
+  - 0.67
+  - 1.000001
+  life_fraction_labels:
+  - early
+  - mid
+  - late
 paths:
   raw_dir: data/raw
   processed_dir: data/processed

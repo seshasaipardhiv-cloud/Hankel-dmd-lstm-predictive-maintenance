@@ -1,0 +1,1122 @@
+{
+  "seed": 4,
+  "eps": 1e-08,
+  "n_regimes": 6,
+  "sensor_cols": [
+    "sensor_1",
+    "sensor_2",
+    "sensor_3",
+    "sensor_4",
+    "sensor_5",
+    "sensor_6",
+    "sensor_7",
+    "sensor_8",
+    "sensor_9",
+    "sensor_10",
+    "sensor_11",
+    "sensor_12",
+    "sensor_13",
+    "sensor_14",
+    "sensor_15",
+    "sensor_16",
+    "sensor_17",
+    "sensor_18",
+    "sensor_19",
+    "sensor_20",
+    "sensor_21"
+  ],
+  "op_cols": [
+    "op_setting_1",
+    "op_setting_2",
+    "op_setting_3"
+  ],
+  "sensors": {
+    "0": {
+      "sensor_1": {
+        "min": 518.67,
+        "max": 518.67,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_2": {
+        "min": 640.84,
+        "max": 644.71,
+        "raw_range": 3.8700000000000045,
+        "scale": 3.8700000000000045,
+        "degenerate": false
+      },
+      "sensor_3": {
+        "min": 1564.3,
+        "max": 1615.39,
+        "raw_range": 51.090000000000146,
+        "scale": 51.090000000000146,
+        "degenerate": false
+      },
+      "sensor_4": {
+        "min": 1377.06,
+        "max": 1441.49,
+        "raw_range": 64.43000000000006,
+        "scale": 64.43000000000006,
+        "degenerate": false
+      },
+      "sensor_5": {
+        "min": 14.62,
+        "max": 14.62,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_6": {
+        "min": 21.51,
+        "max": 21.61,
+        "raw_range": 0.09999999999999787,
+        "scale": 0.09999999999999787,
+        "degenerate": false
+      },
+      "sensor_7": {
+        "min": 549.41,
+        "max": 570.49,
+        "raw_range": 21.08000000000004,
+        "scale": 21.08000000000004,
+        "degenerate": false
+      },
+      "sensor_8": {
+        "min": 2386.9,
+        "max": 2388.6,
+        "raw_range": 1.699999999999818,
+        "scale": 1.699999999999818,
+        "degenerate": false
+      },
+      "sensor_9": {
+        "min": 9017.92,
+        "max": 9244.59,
+        "raw_range": 226.67000000000007,
+        "scale": 226.67000000000007,
+        "degenerate": false
+      },
+      "sensor_10": {
+        "min": 1.29,
+        "max": 1.32,
+        "raw_range": 0.030000000000000027,
+        "scale": 0.030000000000000027,
+        "degenerate": false
+      },
+      "sensor_11": {
+        "min": 46.65,
+        "max": 48.51,
+        "raw_range": 1.8599999999999994,
+        "scale": 1.8599999999999994,
+        "degenerate": false
+      },
+      "sensor_12": {
+        "min": 517.67,
+        "max": 537.4,
+        "raw_range": 19.730000000000018,
+        "scale": 19.730000000000018,
+        "degenerate": false
+      },
+      "sensor_13": {
+        "min": 2386.93,
+        "max": 2388.61,
+        "raw_range": 1.680000000000291,
+        "scale": 1.680000000000291,
+        "degenerate": false
+      },
+      "sensor_14": {
+        "min": 8099.68,
+        "max": 8293.72,
+        "raw_range": 194.03999999999905,
+        "scale": 194.03999999999905,
+        "degenerate": false
+      },
+      "sensor_15": {
+        "min": 8.1563,
+        "max": 8.5848,
+        "raw_range": 0.42849999999999966,
+        "scale": 0.42849999999999966,
+        "degenerate": false
+      },
+      "sensor_16": {
+        "min": 0.03,
+        "max": 0.03,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_17": {
+        "min": 387.0,
+        "max": 400.0,
+        "raw_range": 13.0,
+        "scale": 13.0,
+        "degenerate": false
+      },
+      "sensor_18": {
+        "min": 2388.0,
+        "max": 2388.0,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_19": {
+        "min": 100.0,
+        "max": 100.0,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_20": {
+        "min": 38.14,
+        "max": 39.89,
+        "raw_range": 1.75,
+        "scale": 1.75,
+        "degenerate": false
+      },
+      "sensor_21": {
+        "min": 22.8726,
+        "max": 23.9159,
+        "raw_range": 1.0433000000000021,
+        "scale": 1.0433000000000021,
+        "degenerate": false
+      }
+    },
+    "1": {
+      "sensor_1": {
+        "min": 489.05,
+        "max": 489.05,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_2": {
+        "min": 603.1,
+        "max": 606.73,
+        "raw_range": 3.6299999999999955,
+        "scale": 3.6299999999999955,
+        "degenerate": false
+      },
+      "sensor_3": {
+        "min": 1478.48,
+        "max": 1524.88,
+        "raw_range": 46.40000000000009,
+        "scale": 46.40000000000009,
+        "degenerate": false
+      },
+      "sensor_4": {
+        "min": 1281.53,
+        "max": 1339.76,
+        "raw_range": 58.23000000000002,
+        "scale": 58.23000000000002,
+        "degenerate": false
+      },
+      "sensor_5": {
+        "min": 10.52,
+        "max": 10.52,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_6": {
+        "min": 15.41,
+        "max": 15.5,
+        "raw_range": 0.08999999999999986,
+        "scale": 0.08999999999999986,
+        "degenerate": false
+      },
+      "sensor_7": {
+        "min": 391.36,
+        "max": 406.59,
+        "raw_range": 15.229999999999961,
+        "scale": 15.229999999999961,
+        "degenerate": false
+      },
+      "sensor_8": {
+        "min": 2318.52,
+        "max": 2319.71,
+        "raw_range": 1.1900000000000546,
+        "scale": 1.1900000000000546,
+        "degenerate": false
+      },
+      "sensor_9": {
+        "min": 8750.41,
+        "max": 8925.46,
+        "raw_range": 175.04999999999927,
+        "scale": 175.04999999999927,
+        "degenerate": false
+      },
+      "sensor_10": {
+        "min": 1.25,
+        "max": 1.28,
+        "raw_range": 0.030000000000000027,
+        "scale": 0.030000000000000027,
+        "degenerate": false
+      },
+      "sensor_11": {
+        "min": 44.66,
+        "max": 46.35,
+        "raw_range": 1.6900000000000048,
+        "scale": 1.6900000000000048,
+        "degenerate": false
+      },
+      "sensor_12": {
+        "min": 368.24,
+        "max": 382.48,
+        "raw_range": 14.240000000000009,
+        "scale": 14.240000000000009,
+        "degenerate": false
+      },
+      "sensor_13": {
+        "min": 2387.72,
+        "max": 2388.95,
+        "raw_range": 1.2300000000000182,
+        "scale": 1.2300000000000182,
+        "degenerate": false
+      },
+      "sensor_14": {
+        "min": 8096.8,
+        "max": 8261.65,
+        "raw_range": 164.84999999999945,
+        "scale": 164.84999999999945,
+        "degenerate": false
+      },
+      "sensor_15": {
+        "min": 8.4089,
+        "max": 8.806,
+        "raw_range": 0.3971,
+        "scale": 0.3971,
+        "degenerate": false
+      },
+      "sensor_16": {
+        "min": 0.02,
+        "max": 0.03,
+        "raw_range": 0.009999999999999998,
+        "scale": 0.009999999999999998,
+        "degenerate": false
+      },
+      "sensor_17": {
+        "min": 364.0,
+        "max": 376.0,
+        "raw_range": 12.0,
+        "scale": 12.0,
+        "degenerate": false
+      },
+      "sensor_18": {
+        "min": 2319.0,
+        "max": 2319.0,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_19": {
+        "min": 100.0,
+        "max": 100.0,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_20": {
+        "min": 27.96,
+        "max": 29.34,
+        "raw_range": 1.379999999999999,
+        "scale": 1.379999999999999,
+        "degenerate": false
+      },
+      "sensor_21": {
+        "min": 16.7782,
+        "max": 17.6693,
+        "raw_range": 0.8911000000000016,
+        "scale": 0.8911000000000016,
+        "degenerate": false
+      }
+    },
+    "2": {
+      "sensor_1": {
+        "min": 491.19,
+        "max": 491.19,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_2": {
+        "min": 605.45,
+        "max": 609.23,
+        "raw_range": 3.7799999999999727,
+        "scale": 3.7799999999999727,
+        "degenerate": false
+      },
+      "sensor_3": {
+        "min": 1461.93,
+        "max": 1507.43,
+        "raw_range": 45.5,
+        "scale": 45.5,
+        "degenerate": false
+      },
+      "sensor_4": {
+        "min": 1223.37,
+        "max": 1283.77,
+        "raw_range": 60.40000000000009,
+        "scale": 60.40000000000009,
+        "degenerate": false
+      },
+      "sensor_5": {
+        "min": 9.35,
+        "max": 9.35,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_6": {
+        "min": 13.52,
+        "max": 13.67,
+        "raw_range": 0.15000000000000036,
+        "scale": 0.15000000000000036,
+        "degenerate": false
+      },
+      "sensor_7": {
+        "min": 329.59,
+        "max": 345.65,
+        "raw_range": 16.060000000000002,
+        "scale": 16.060000000000002,
+        "degenerate": false
+      },
+      "sensor_8": {
+        "min": 2323.48,
+        "max": 2325.05,
+        "raw_range": 1.5700000000001637,
+        "scale": 1.5700000000001637,
+        "degenerate": false
+      },
+      "sensor_9": {
+        "min": 8690.41,
+        "max": 8876.86,
+        "raw_range": 186.45000000000073,
+        "scale": 186.45000000000073,
+        "degenerate": false
+      },
+      "sensor_10": {
+        "min": 1.07,
+        "max": 1.1,
+        "raw_range": 0.030000000000000027,
+        "scale": 0.030000000000000027,
+        "degenerate": false
+      },
+      "sensor_11": {
+        "min": 43.49,
+        "max": 45.37,
+        "raw_range": 1.8799999999999955,
+        "scale": 1.8799999999999955,
+        "degenerate": false
+      },
+      "sensor_12": {
+        "min": 310.93,
+        "max": 325.48,
+        "raw_range": 14.550000000000011,
+        "scale": 14.550000000000011,
+        "degenerate": false
+      },
+      "sensor_13": {
+        "min": 2387.64,
+        "max": 2389.15,
+        "raw_range": 1.5100000000002183,
+        "scale": 1.5100000000002183,
+        "degenerate": false
+      },
+      "sensor_14": {
+        "min": 8029.61,
+        "max": 8189.6,
+        "raw_range": 159.9900000000007,
+        "scale": 159.9900000000007,
+        "degenerate": false
+      },
+      "sensor_15": {
+        "min": 8.9597,
+        "max": 9.3891,
+        "raw_range": 0.42939999999999934,
+        "scale": 0.42939999999999934,
+        "degenerate": false
+      },
+      "sensor_16": {
+        "min": 0.02,
+        "max": 0.03,
+        "raw_range": 0.009999999999999998,
+        "scale": 0.009999999999999998,
+        "degenerate": false
+      },
+      "sensor_17": {
+        "min": 360.0,
+        "max": 371.0,
+        "raw_range": 11.0,
+        "scale": 11.0,
+        "degenerate": false
+      },
+      "sensor_18": {
+        "min": 2324.0,
+        "max": 2324.0,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_19": {
+        "min": 100.0,
+        "max": 100.0,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_20": {
+        "min": 23.94,
+        "max": 25.29,
+        "raw_range": 1.3499999999999979,
+        "scale": 1.3499999999999979,
+        "degenerate": false
+      },
+      "sensor_21": {
+        "min": 14.3665,
+        "max": 15.1039,
+        "raw_range": 0.7373999999999992,
+        "scale": 0.7373999999999992,
+        "degenerate": false
+      }
+    },
+    "3": {
+      "sensor_1": {
+        "min": 462.54,
+        "max": 462.54,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_2": {
+        "min": 535.41,
+        "max": 538.29,
+        "raw_range": 2.8799999999999955,
+        "scale": 2.8799999999999955,
+        "degenerate": false
+      },
+      "sensor_3": {
+        "min": 1240.94,
+        "max": 1281.84,
+        "raw_range": 40.899999999999864,
+        "scale": 40.899999999999864,
+        "degenerate": false
+      },
+      "sensor_4": {
+        "min": 1024.42,
+        "max": 1075.23,
+        "raw_range": 50.809999999999945,
+        "scale": 50.809999999999945,
+        "degenerate": false
+      },
+      "sensor_5": {
+        "min": 7.05,
+        "max": 7.05,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_6": {
+        "min": 8.95,
+        "max": 9.04,
+        "raw_range": 0.08999999999999986,
+        "scale": 0.08999999999999986,
+        "degenerate": false
+      },
+      "sensor_7": {
+        "min": 173.03,
+        "max": 180.53,
+        "raw_range": 7.5,
+        "scale": 7.5,
+        "degenerate": false
+      },
+      "sensor_8": {
+        "min": 1914.77,
+        "max": 1917.45,
+        "raw_range": 2.6800000000000637,
+        "scale": 2.6800000000000637,
+        "degenerate": false
+      },
+      "sensor_9": {
+        "min": 7985.18,
+        "max": 8117.77,
+        "raw_range": 132.59000000000015,
+        "scale": 132.59000000000015,
+        "degenerate": false
+      },
+      "sensor_10": {
+        "min": 0.93,
+        "max": 0.95,
+        "raw_range": 0.019999999999999907,
+        "scale": 0.019999999999999907,
+        "degenerate": false
+      },
+      "sensor_11": {
+        "min": 36.03,
+        "max": 37.59,
+        "raw_range": 1.5600000000000023,
+        "scale": 1.5600000000000023,
+        "degenerate": false
+      },
+      "sensor_12": {
+        "min": 162.48,
+        "max": 169.45,
+        "raw_range": 6.969999999999999,
+        "scale": 6.969999999999999,
+        "degenerate": false
+      },
+      "sensor_13": {
+        "min": 2027.61,
+        "max": 2030.45,
+        "raw_range": 2.8400000000001455,
+        "scale": 2.8400000000001455,
+        "degenerate": false
+      },
+      "sensor_14": {
+        "min": 7848.36,
+        "max": 7977.48,
+        "raw_range": 129.1199999999999,
+        "scale": 129.1199999999999,
+        "degenerate": false
+      },
+      "sensor_15": {
+        "min": 10.6176,
+        "max": 11.0669,
+        "raw_range": 0.4493000000000009,
+        "scale": 0.4493000000000009,
+        "degenerate": false
+      },
+      "sensor_16": {
+        "min": 0.02,
+        "max": 0.02,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_17": {
+        "min": 302.0,
+        "max": 313.0,
+        "raw_range": 11.0,
+        "scale": 11.0,
+        "degenerate": false
+      },
+      "sensor_18": {
+        "min": 1915.0,
+        "max": 1915.0,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_19": {
+        "min": 84.93,
+        "max": 84.93,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_20": {
+        "min": 13.85,
+        "max": 14.79,
+        "raw_range": 0.9399999999999995,
+        "scale": 0.9399999999999995,
+        "degenerate": false
+      },
+      "sensor_21": {
+        "min": 8.3202,
+        "max": 8.8879,
+        "raw_range": 0.5677000000000003,
+        "scale": 0.5677000000000003,
+        "degenerate": false
+      }
+    },
+    "4": {
+      "sensor_1": {
+        "min": 449.44,
+        "max": 449.44,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_2": {
+        "min": 554.06,
+        "max": 557.46,
+        "raw_range": 3.400000000000091,
+        "scale": 3.400000000000091,
+        "degenerate": false
+      },
+      "sensor_3": {
+        "min": 1343.0,
+        "max": 1387.85,
+        "raw_range": 44.84999999999991,
+        "scale": 44.84999999999991,
+        "degenerate": false
+      },
+      "sensor_4": {
+        "min": 1102.41,
+        "max": 1157.25,
+        "raw_range": 54.83999999999992,
+        "scale": 54.83999999999992,
+        "degenerate": false
+      },
+      "sensor_5": {
+        "min": 5.48,
+        "max": 5.48,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_6": {
+        "min": 7.93,
+        "max": 8.01,
+        "raw_range": 0.08000000000000007,
+        "scale": 0.08000000000000007,
+        "degenerate": false
+      },
+      "sensor_7": {
+        "min": 191.6,
+        "max": 201.18,
+        "raw_range": 9.580000000000013,
+        "scale": 9.580000000000013,
+        "degenerate": false
+      },
+      "sensor_8": {
+        "min": 2222.37,
+        "max": 2225.26,
+        "raw_range": 2.8900000000003274,
+        "scale": 2.8900000000003274,
+        "degenerate": false
+      },
+      "sensor_9": {
+        "min": 8320.71,
+        "max": 8490.69,
+        "raw_range": 169.98000000000138,
+        "scale": 169.98000000000138,
+        "degenerate": false
+      },
+      "sensor_10": {
+        "min": 1.01,
+        "max": 1.06,
+        "raw_range": 0.050000000000000044,
+        "scale": 0.050000000000000044,
+        "degenerate": false
+      },
+      "sensor_11": {
+        "min": 41.12,
+        "max": 42.78,
+        "raw_range": 1.6600000000000037,
+        "scale": 1.6600000000000037,
+        "degenerate": false
+      },
+      "sensor_12": {
+        "min": 180.44,
+        "max": 189.66,
+        "raw_range": 9.219999999999999,
+        "scale": 9.219999999999999,
+        "degenerate": false
+      },
+      "sensor_13": {
+        "min": 2387.48,
+        "max": 2390.49,
+        "raw_range": 3.0099999999997635,
+        "scale": 3.0099999999997635,
+        "degenerate": false
+      },
+      "sensor_14": {
+        "min": 8037.48,
+        "max": 8198.72,
+        "raw_range": 161.23999999999978,
+        "scale": 161.23999999999978,
+        "degenerate": false
+      },
+      "sensor_15": {
+        "min": 9.0189,
+        "max": 9.4751,
+        "raw_range": 0.45619999999999905,
+        "scale": 0.45619999999999905,
+        "degenerate": false
+      },
+      "sensor_16": {
+        "min": 0.02,
+        "max": 0.02,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_17": {
+        "min": 328.0,
+        "max": 340.0,
+        "raw_range": 12.0,
+        "scale": 12.0,
+        "degenerate": false
+      },
+      "sensor_18": {
+        "min": 2223.0,
+        "max": 2223.0,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_19": {
+        "min": 100.0,
+        "max": 100.0,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_20": {
+        "min": 14.4,
+        "max": 15.41,
+        "raw_range": 1.0099999999999998,
+        "scale": 1.0099999999999998,
+        "degenerate": false
+      },
+      "sensor_21": {
+        "min": 8.6423,
+        "max": 9.2561,
+        "raw_range": 0.6137999999999995,
+        "scale": 0.6137999999999995,
+        "degenerate": false
+      }
+    },
+    "5": {
+      "sensor_1": {
+        "min": 445.0,
+        "max": 445.0,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_2": {
+        "min": 547.98,
+        "max": 551.35,
+        "raw_range": 3.3700000000000045,
+        "scale": 3.3700000000000045,
+        "degenerate": false
+      },
+      "sensor_3": {
+        "min": 1330.77,
+        "max": 1380.36,
+        "raw_range": 49.58999999999992,
+        "scale": 49.58999999999992,
+        "degenerate": false
+      },
+      "sensor_4": {
+        "min": 1096.7,
+        "max": 1155.57,
+        "raw_range": 58.86999999999989,
+        "scale": 58.86999999999989,
+        "degenerate": false
+      },
+      "sensor_5": {
+        "min": 3.91,
+        "max": 3.91,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_6": {
+        "min": 5.66,
+        "max": 5.72,
+        "raw_range": 0.05999999999999961,
+        "scale": 0.05999999999999961,
+        "degenerate": false
+      },
+      "sensor_7": {
+        "min": 136.25,
+        "max": 143.78,
+        "raw_range": 7.530000000000001,
+        "scale": 7.530000000000001,
+        "degenerate": false
+      },
+      "sensor_8": {
+        "min": 2211.09,
+        "max": 2214.17,
+        "raw_range": 3.0799999999999272,
+        "scale": 3.0799999999999272,
+        "degenerate": false
+      },
+      "sensor_9": {
+        "min": 8289.35,
+        "max": 8468.91,
+        "raw_range": 179.5599999999995,
+        "scale": 179.5599999999995,
+        "degenerate": false
+      },
+      "sensor_10": {
+        "min": 1.01,
+        "max": 1.05,
+        "raw_range": 0.040000000000000036,
+        "scale": 0.040000000000000036,
+        "degenerate": false
+      },
+      "sensor_11": {
+        "min": 41.25,
+        "max": 43.03,
+        "raw_range": 1.7800000000000011,
+        "scale": 1.7800000000000011,
+        "degenerate": false
+      },
+      "sensor_12": {
+        "min": 128.26,
+        "max": 135.44,
+        "raw_range": 7.180000000000007,
+        "scale": 7.180000000000007,
+        "degenerate": false
+      },
+      "sensor_13": {
+        "min": 2387.06,
+        "max": 2390.39,
+        "raw_range": 3.3299999999999272,
+        "scale": 3.3299999999999272,
+        "degenerate": false
+      },
+      "sensor_14": {
+        "min": 8049.03,
+        "max": 8220.01,
+        "raw_range": 170.98000000000047,
+        "scale": 170.98000000000047,
+        "degenerate": false
+      },
+      "sensor_15": {
+        "min": 9.0411,
+        "max": 9.5263,
+        "raw_range": 0.48520000000000074,
+        "scale": 0.48520000000000074,
+        "degenerate": false
+      },
+      "sensor_16": {
+        "min": 0.02,
+        "max": 0.02,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_17": {
+        "min": 325.0,
+        "max": 337.0,
+        "raw_range": 12.0,
+        "scale": 12.0,
+        "degenerate": false
+      },
+      "sensor_18": {
+        "min": 2212.0,
+        "max": 2212.0,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_19": {
+        "min": 100.0,
+        "max": 100.0,
+        "raw_range": 0.0,
+        "scale": 1e-08,
+        "degenerate": true
+      },
+      "sensor_20": {
+        "min": 10.16,
+        "max": 11.16,
+        "raw_range": 1.0,
+        "scale": 1.0,
+        "degenerate": false
+      },
+      "sensor_21": {
+        "min": 6.0105,
+        "max": 6.6722,
+        "raw_range": 0.6616999999999997,
+        "scale": 0.6616999999999997,
+        "degenerate": false
+      }
+    }
+  },
+  "degenerate_pairs": [
+    {
+      "regime_id": 0,
+      "sensor": "sensor_1",
+      "raw_range": 0.0,
+      "min": 518.67
+    },
+    {
+      "regime_id": 0,
+      "sensor": "sensor_5",
+      "raw_range": 0.0,
+      "min": 14.62
+    },
+    {
+      "regime_id": 0,
+      "sensor": "sensor_16",
+      "raw_range": 0.0,
+      "min": 0.03
+    },
+    {
+      "regime_id": 0,
+      "sensor": "sensor_18",
+      "raw_range": 0.0,
+      "min": 2388.0
+    },
+    {
+      "regime_id": 0,
+      "sensor": "sensor_19",
+      "raw_range": 0.0,
+      "min": 100.0
+    },
+    {
+      "regime_id": 1,
+      "sensor": "sensor_1",
+      "raw_range": 0.0,
+      "min": 489.05
+    },
+    {
+      "regime_id": 1,
+      "sensor": "sensor_5",
+      "raw_range": 0.0,
+      "min": 10.52
+    },
+    {
+      "regime_id": 1,
+      "sensor": "sensor_18",
+      "raw_range": 0.0,
+      "min": 2319.0
+    },
+    {
+      "regime_id": 1,
+      "sensor": "sensor_19",
+      "raw_range": 0.0,
+      "min": 100.0
+    },
+    {
+      "regime_id": 2,
+      "sensor": "sensor_1",
+      "raw_range": 0.0,
+      "min": 491.19
+    },
+    {
+      "regime_id": 2,
+      "sensor": "sensor_5",
+      "raw_range": 0.0,
+      "min": 9.35
+    },
+    {
+      "regime_id": 2,
+      "sensor": "sensor_18",
+      "raw_range": 0.0,
+      "min": 2324.0
+    },
+    {
+      "regime_id": 2,
+      "sensor": "sensor_19",
+      "raw_range": 0.0,
+      "min": 100.0
+    },
+    {
+      "regime_id": 3,
+      "sensor": "sensor_1",
+      "raw_range": 0.0,
+      "min": 462.54
+    },
+    {
+      "regime_id": 3,
+      "sensor": "sensor_5",
+      "raw_range": 0.0,
+      "min": 7.05
+    },
+    {
+      "regime_id": 3,
+      "sensor": "sensor_16",
+      "raw_range": 0.0,
+      "min": 0.02
+    },
+    {
+      "regime_id": 3,
+      "sensor": "sensor_18",
+      "raw_range": 0.0,
+      "min": 1915.0
+    },
+    {
+      "regime_id": 3,
+      "sensor": "sensor_19",
+      "raw_range": 0.0,
+      "min": 84.93
+    },
+    {
+      "regime_id": 4,
+      "sensor": "sensor_1",
+      "raw_range": 0.0,
+      "min": 449.44
+    },
+    {
+      "regime_id": 4,
+      "sensor": "sensor_5",
+      "raw_range": 0.0,
+      "min": 5.48
+    },
+    {
+      "regime_id": 4,
+      "sensor": "sensor_16",
+      "raw_range": 0.0,
+      "min": 0.02
+    },
+    {
+      "regime_id": 4,
+      "sensor": "sensor_18",
+      "raw_range": 0.0,
+      "min": 2223.0
+    },
+    {
+      "regime_id": 4,
+      "sensor": "sensor_19",
+      "raw_range": 0.0,
+      "min": 100.0
+    },
+    {
+      "regime_id": 5,
+      "sensor": "sensor_1",
+      "raw_range": 0.0,
+      "min": 445.0
+    },
+    {
+      "regime_id": 5,
+      "sensor": "sensor_5",
+      "raw_range": 0.0,
+      "min": 3.91
+    },
+    {
+      "regime_id": 5,
+      "sensor": "sensor_16",
+      "raw_range": 0.0,
+      "min": 0.02
+    },
+    {
+      "regime_id": 5,
+      "sensor": "sensor_18",
+      "raw_range": 0.0,
+      "min": 2212.0
+    },
+    {
+      "regime_id": 5,
+      "sensor": "sensor_19",
+      "raw_range": 0.0,
+      "min": 100.0
+    }
+  ],
+  "op_settings": {
+    "op_setting_1": {
+      "min": -0.0087,
+      "max": 42.008,
+      "raw_range": 42.0167,
+      "scale": 42.0167,
+      "degenerate": false
+    },
+    "op_setting_2": {
+      "min": -0.0006,
+      "max": 0.842,
+      "raw_range": 0.8426,
+      "scale": 0.8426,
+      "degenerate": false
+    },
+    "op_setting_3": {
+      "min": 60.0,
+      "max": 100.0,
+      "raw_range": 40.0,
+      "scale": 40.0,
+      "degenerate": false
+    }
+  }
+}

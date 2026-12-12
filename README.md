@@ -56,12 +56,27 @@ hankel-vs-lstm/
 
 ## Environment Setup
 
-Stages 1–2 run on Python 3.11 inside `.venv` with pinned versions in `pyproject.toml`. Model training dependencies (`torch`, `pydmd`) remain omitted until Stage 3.
+Stages 1–3 run on Python 3.11 inside `.venv` with pinned versions in `pyproject.toml`. Model training dependencies (`torch`, `pydmd`) remain omitted until Stage 4.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 ```
+
+## Reproducing Stage 3 Baselines & Evaluation Harness
+
+```powershell
+# Tune LinearTrend lookback k on val only, evaluate Persistence & LinearTrend across 5 val seeds,
+# write results/baselines_val.csv, results/baselines_val_per_engine.csv, and plot RMSE vs horizon
+.\.venv\Scripts\python.exe -m src.eval.run_baselines
+
+# Run complete test suite (Stages 1-3)
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+- **Unified Forecaster Contract (`src/models/base.py`):** Every model implements `fit(train_data, val_data)` (iterable/generator stream over windows), `predict(X) -> (N, max_horizon, F)`, `name`, `params`, and `n_trainable_params()`.
+- **Engine-Equal Evaluation (`src/eval/`):** Errors are averaged per window within each engine (per sensor, then averaged over sensors) and weighted equally across engines (`1/E`). `split='test'` raises `PermissionError` unless `allow_test=True`. Original-scale `rmse_orig_scale` and `mae_orig_scale` use true target-cycle `regime_id` values strictly for reporting; regimes are never forecast.
+- **Tuned `LinearTrend` Baseline (`configs/base.yaml`):** Sweeping `k ∈ {3, 5, 10, 15, 20, 30}` strictly on validation splits (`results/linear_trend_val_tuning.csv`) selected **`k = 30`** (`val_rmse_cum20 = 0.08441`, outperforming `Persistence` `0.1050`).
 
 ## Reproducing Stage 2 Artifacts
 

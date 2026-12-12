@@ -108,6 +108,7 @@ evaluation:
   - 10
   - 20
   mape_eps: 0.05
+  stride_eval_tuning: 5
   life_fraction_bins:
   - 0.0
   - 0.33
@@ -117,6 +118,17 @@ evaluation:
   - early
   - mid
   - late
+hankel_dmd:
+  stride_eval_tuning: 5
+  local_grid:
+    q: [5, 10, 15, 20]
+    rank: [3, 5, 8, 0.99]
+    reg: [0.01, 0.1, 1.0]
+  global_grid:
+    q: [5, 10, 15, 20]
+    rank: [5, 10, 20, 40, 0.99]
+    reg: [0.0, 1.0, 100.0]
+    global_scope: [pooled, per_dataset]
 paths:
   raw_dir: data/raw
   processed_dir: data/processed

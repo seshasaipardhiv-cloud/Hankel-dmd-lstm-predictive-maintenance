@@ -14,7 +14,11 @@ data/raw/*
 # Large processed artifacts and model checkpoints
 data/processed/*.parquet
 data/processed/*.npz
+data/processed/exp2_extra_splits/
 results/core_test_per_engine.csv
+results/exp2_training_fraction_per_engine.csv
+results/exp3_noise_per_engine.csv
+results/exp4_stage_per_engine.csv
 checkpoints/
 *.pt
 *.pth

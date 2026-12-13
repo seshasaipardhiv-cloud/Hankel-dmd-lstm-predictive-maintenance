@@ -363,6 +363,7 @@ def build_summary_and_report(
         "```",
         "",
         "### Separate Tuning Cost vs Final Fit Cost (`sec`, Mean Across Seeds)",
+        "- Note: `frozen` `50–100%` LSTM shows `fit_time_mean_sec = 0.000` where pre-existing frozen checkpoints (`seeds 0–4`) were loaded rather than re-fitted; fresh single-fit wall times appear in `frozen 5–25%` (`10/15` fresh extra seeds) and across all `retuned` rows.",
         "```text",
         e2_cost_tbl,
         "```",

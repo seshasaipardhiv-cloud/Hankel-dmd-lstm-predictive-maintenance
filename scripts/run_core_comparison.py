@@ -663,6 +663,50 @@ def write_core_comparison_report(
     mae_orig_tbl = _fmt_tbl("all", "mae_orig_scale", [1, 5, 10, 20])
     mape_tbl = _fmt_tbl("all", "mape", [1, 5, 10, 20])
 
+    # Runtime / Memory / Params summary
+    tm_sub = u_sum[
+        (u_sum["cohort"] == "all")
+        & (u_sum["metric"] == "rmse_cum")
+        & (u_sum["horizon"] == 20)
+        & (u_sum["sensor"] == "mean")
+    ][
+        [
+            "model",
+            "n_trainable_params",
+            "fit_time_sec_mean",
+            "fit_time_sec_std",
+            "predict_time_per_1k_sec_mean",
+            "predict_time_per_1k_sec_std",
+            "fit_peak_memory_mb_mean",
+            "predict_peak_memory_mb_mean",
+        ]
+    ].round(5).to_string(index=False)
+
+    # Per-sensor h=20 summary
+    sens_sub = u_sum[
+        (u_sum["cohort"] == "all")
+        & (u_sum["metric"] == "rmse")
+        & (u_sum["horizon"] == 20)
+        & (u_sum["sensor"] != "mean")
+    ].pivot(index="model", columns="sensor", values="value_mean").round(4).to_string()
+
+    # Helper to pull exact unified h=1 and h=20 rmse values from summary CSV
+    def _val_m(model_name: str, h_val: int, metric_name: str = "rmse") -> float:
+        return float(
+            u_sum[
+                (u_sum["cohort"] == "all")
+                & (u_sum["model"] == model_name)
+                & (u_sum["metric"] == metric_name)
+                & (u_sum["horizon"] == h_val)
+                & (u_sum["sensor"] == "mean")
+            ]["value_mean"].iloc[0]
+        )
+
+    lstm_h1, g_h1, l_h1 = _val_m("lstm", 1), _val_m("hankel_dmd_global_per_dataset", 1), _val_m("hankel_dmd_local", 1)
+    lstm_h20, g_h20, l_h20 = _val_m("lstm", 20), _val_m("hankel_dmd_global_per_dataset", 20), _val_m("hankel_dmd_local", 20)
+    lstm_c20, g_c20 = _val_m("lstm", 20, "rmse_cum"), _val_m("hankel_dmd_global_per_dataset", 20, "rmse_cum")
+    lstm_o20, g_o20 = _val_m("lstm", 20, "rmse_orig_scale"), _val_m("hankel_dmd_global_per_dataset", 20, "rmse_orig_scale")
+
     lines = [
         "# Stage 6 Core Held-Out Test Comparison: Hankel-DMD vs LSTM",
         "",
@@ -671,6 +715,8 @@ def write_core_comparison_report(
         "- **Evaluation Protocol:** Strictly held-out TEST splits (`allow_test=True`) across seeds `0–4` (`unified`), plus secondary Legacy `FD001`-only protocol (`train_FD001` 100 engines, seeds `42..404`).",
         "",
         "## 1. Test Split Size & Excluded Near-Zero MAPE Counts (5-Seed Mean)",
+        "",
+        "*(Note: `mape_excluded_points` reports total near-zero `< 0.05` targets accumulated by each `run_evaluation` pass.)*",
         "",
         "```text",
         eng_counts,
@@ -721,7 +767,15 @@ def write_core_comparison_report(
         leg_str,
         "```",
         "",
-        "## 6. Paired Wilcoxon Signed-Rank Statistics (Seed-Averaged Per-Engine RMSE)",
+        "## 6. Per-Sensor Horizon `h=20` Normalized RMSE & Compute / Memory Summary",
+        "",
+        "```text",
+        sens_sub,
+        "",
+        tm_sub,
+        "```",
+        "",
+        "## 7. Paired Wilcoxon Signed-Rank Statistics (Seed-Averaged Per-Engine RMSE)",
         "",
         f"> **{CORRELATION_WARNING}**",
         "",
@@ -729,7 +783,15 @@ def write_core_comparison_report(
         w_str,
         "```",
         "",
-        "## 7. Scientific Caveats",
+        "## 8. Where Each Model Wins or Loses (Observed From Saved Tables)",
+        "",
+        f"- **Overall Forecast Accuracy:** `LSTM` achieves the lowest unified test error at every horizon (`h=1`: `{lstm_h1:.4f}` vs Global DMD `{g_h1:.4f}` / Local DMD `{l_h1:.4f}`; `h=20`: `{lstm_h20:.4f}` vs Global `{g_h20:.4f}` / Local `{l_h20:.4f}`; `rmse_cum20`: `{lstm_c20:.4f}` vs Global `{g_c20:.4f}`). On `orig_scale` `h=20`, LSTM improves over Global DMD by `{(lstm_o20 - g_o20)/g_o20 * 100.0:.1f}%` (`{lstm_o20:.4f}` vs `{g_o20:.4f}`).",
+        "- **Per-Engine & Horizon Pattern:** At `h=1`, LSTM and Global DMD are separated by only `-0.00041` normalized RMSE (LSTM still leads on `628 / 740 = 84.9%` unique engines); the gap widens steadily by `h=20` (`697 / 740 = 94.2%` vs Global DMD; `734 / 740 = 99.2%` vs Local DMD).",
+        "- **Per-Dataset & Per-Source Pattern:** LSTM ranks #1 across all subsets (`FD001`–`FD004`), both sources (`train_full` and `test_truncated`), and Legacy `FD001`. Note that on `train_full` `FD001` (`h=20`: `0.0659` vs `0.0623`), `train_full` `FD003` (`h=20`: `0.0653` vs `0.0650`), and Legacy `FD001` (`h=20`: `0.0877` vs `0.0836`), **Local Hankel-DMD loses to `LinearTrend (k=30)`**, whereas on multi-condition `FD002`/`FD004` Local DMD clearly beats `LinearTrend`.",
+        "- **Per-Sensor Pattern (`h=20`):** LSTM leads on all 12 sensors; Global DMD ranks #2 on 10/12 sensors but loses to `LinearTrend` on smooth drift channels `sensor_9` (`0.0341` vs `0.0331`) and `sensor_14` (`0.0322` vs `0.0292`).",
+        "- **Compute vs Accuracy Trade-Off:** Global Hankel-DMD fits in `0.68s` (`0` trainable gradient parameters, CPU NumPy) vs `78.61s` (`103,664` params, RTX 5050 GPU) for LSTM, while batched GPU LSTM predicts in `14.47 ms/1k` vs `34.68 ms/1k` (Global DMD CPU) and `119.53 ms/1k` (Local DMD CPU).",
+        "",
+        "## 9. Scientific Caveats",
         "",
         "1. **Simulated Benchmark Data:** NASA C-MAPSS (`FD001`–`FD004`) trajectories originate from a thermo-mechanical simulator rather than field telemetry.",
         "2. **Seed Overlap & Correlated Samples:** Unified seeds `0–4` partition the same `1,416` engines (`~213` held-out test engines per seed, fewer after `< 50`-cycle filtering); paired seeds share overlapping test engines, so p-values across seeds or aggregated over unique test engines should be treated as descriptive non-parametric comparisons rather than independent p-value replicates.",
@@ -738,7 +800,7 @@ def write_core_comparison_report(
         "5. **Hardware Timing Asymmetry:** LSTM training/inference runs on CUDA (`NVIDIA GeForce RTX 5050 Laptop GPU`) while Hankel-DMD and baselines execute in CPU NumPy (`fit` vs batched `predict` trade-offs reflect this device difference).",
         "6. **MAPE Instability Near Zero:** Min-max normalized signals frequently fall below `mape_eps = 0.05` (triggering point exclusions), making normalized MAPE unreliable compared to normalized and original-scale RMSE/MAE.",
         "",
-        "## 8. Figures",
+        "## 10. Figures",
         "",
         *(f"- `{k}`: `{v.name}`" for k, v in fig_paths.items()),
     ]

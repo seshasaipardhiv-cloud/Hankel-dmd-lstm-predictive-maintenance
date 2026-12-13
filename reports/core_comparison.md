@@ -183,15 +183,15 @@ hankel_dmd_global_per_dataset                   0            0.67779           0
 > **WARNING: Seeds 0-4 share overlapping engines from the same 1,416-engine pool (correlated splits); per-seed tests and seed-averaged statistics are not independent.**
 
 ```text
-                           comparison  horizon  n_engines  lstm_wins  dmd_wins  ties diff_fmt      p_fmt  rank_biserial_r  effect_size_r
-lstm_vs_hankel_dmd_global_per_dataset        1        740        628       112     0 -0.00041  7.723e-84          -0.8232         0.7132
-             lstm_vs_hankel_dmd_local        1        740        736         4     0 -0.00444 1.947e-121          -0.9944         0.8614
-lstm_vs_hankel_dmd_global_per_dataset        5        740        674        66     0 -0.00079 2.725e-108          -0.9381         0.8127
-             lstm_vs_hankel_dmd_local        5        740        734         6     0 -0.00381 4.331e-122          -0.9971         0.8638
-lstm_vs_hankel_dmd_global_per_dataset       10        740        695        45     0 -0.00131 1.522e-113          -0.9610         0.8325
-             lstm_vs_hankel_dmd_local       10        740        734         6     0 -0.00493 1.125e-121          -0.9954         0.8623
-lstm_vs_hankel_dmd_global_per_dataset       20        740        697        43     0 -0.00284 8.217e-116          -0.9707         0.8409
-             lstm_vs_hankel_dmd_local       20        740        734         6     0 -0.00925 1.652e-122          -0.9988         0.8653
+                           comparison  horizon  n_engines  lstm_wins  dmd_wins  ties diff_fmt     p_fmt  rank_biserial_r  effect_size_r
+lstm_vs_hankel_dmd_global_per_dataset        1        740        628       112     0 -0.00041  p < 1e-4          -0.8232         0.7132
+             lstm_vs_hankel_dmd_local        1        740        736         4     0 -0.00444  p < 1e-4          -0.9944         0.8614
+lstm_vs_hankel_dmd_global_per_dataset        5        740        674        66     0 -0.00079  p < 1e-4          -0.9381         0.8127
+             lstm_vs_hankel_dmd_local        5        740        734         6     0 -0.00381  p < 1e-4          -0.9971         0.8638
+lstm_vs_hankel_dmd_global_per_dataset       10        740        695        45     0 -0.00131  p < 1e-4          -0.9610         0.8325
+             lstm_vs_hankel_dmd_local       10        740        734         6     0 -0.00493  p < 1e-4          -0.9954         0.8623
+lstm_vs_hankel_dmd_global_per_dataset       20        740        697        43     0 -0.00284  p < 1e-4          -0.9707         0.8409
+             lstm_vs_hankel_dmd_local       20        740        734         6     0 -0.00925  p < 1e-4          -0.9988         0.8653
 ```
 
 ## 8. Where Each Model Wins or Loses (Observed From Saved Tables)

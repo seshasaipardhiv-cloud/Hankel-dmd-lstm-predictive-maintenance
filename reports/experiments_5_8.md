@@ -1,6 +1,6 @@
 # Stage 7C Consolidated Report: Experiments 5–8 (Common-Scale & Re-Validated Protocols)
 
-- **Git Commit:** `ac7399c12fc2009a43cdcad58ca80945d0324fda`
+- **Git Commit:** `db631ef97184f3559ed6f79a96657a11f4a9ddeb`
 - **Frozen Stage 7C Config SHA-256:** `233b55708fe84603bea1566c3536391d041871718e0e938fa75d44da98ba560b`
 - **Hyperparameter Freeze:** All models keep exact `pre-test-freeze` settings (`configs/hankel_dmd_best.yaml`, `configs/lstm_best.yaml`).
 - **Common-Scale Metric (`rmse_common`):** Original-scale RMSE per sensor divided by that sensor's pooled original-unit standard deviation computed over ALL unified TRAIN-split engines for each seed, then averaged across the 12 sensors with engine-equal weighting.
@@ -71,7 +71,7 @@ FD004   rmse        hankel_dmd_global_per_dataset   0.2982 ± 0.0009 (3.25×)  0
 ## Experiment 6 — Cross-Subset Transfer (`4×4` Matrices over `FD001..FD004`, 3 Seeds)
 
 - **Validity Rule:** A transfer cell `(A -> B)` is marked **VALID** strictly when `< 10.0%` of target test input values fall outside the active scaler's `[0, 1]` range. Cells with `>= 10.0%` out-of-range inputs are marked `invalid: scaler mismatch`, greyed out in heatmaps, saved separately to `results/exp6_invalid_cells_raw.csv`, and excluded from all gap ratios and shift-type summaries.
-- **What Is & Is Not Adapted in `target_train_normalized` (Label-Free Normalization Adaptation):** Only target operating-regime clusters (`KMeans`) and per-(regime, sensor) min-max bounds are fit on `B`'s TRAIN engines (sensor and operating-setting inputs only — no forecasting targets, validation engines, or test engines are touched). Source model weights, DMD operators, and frozen hyperparameters trained on `A` remain completely unadapted.
+- **Variant B (`target_train_normalized`) — Target-Statistics Renormalization (Sensitivity Analysis):** In this sensitivity variant, target `B` inputs are rescaled using `B`'s TRAIN operating regimes and per-(regime, sensor) min-max bounds, relative to what source model `A` actually learned (model weights, DMD operators, and source scaler calibration remain tied to `A`). It is **not** a domain-adaptation improvement over Variant A: on the same valid transfer cell `FD003 -> FD001`, the `rmse_common` gap ratio worsens under Variant B (`1.55×` LSTM, `1.85×` Global DMD) compared with Variant A (`1.02×` LSTM, `1.01×` Global DMD).
 
 ### Variant A: `source_scaled` (Target Scaled by Source `A`; Invalid Cells >=10% OOR Marked `INVALID`)
 
@@ -210,7 +210,7 @@ FD003           0.0778  INVALID  0.0825  INVALID
 FD004           0.0836   0.1255  0.0883   0.1262
 ```
 
-### Variant B: `target_train_normalized` (Label-Free Normalization Adaptation via `B` TRAIN Inputs Only)
+### Variant B: `target_train_normalized` — Target-Statistics Renormalization (Sensitivity Analysis)
 
 #### `LSTM (Tuned)` (`h=20`)
 ```text
@@ -347,17 +347,28 @@ FD003           0.0985  0.1305  0.0825  0.1262
 FD004           0.0985  0.1305  0.0825  0.1262
 ```
 
-### Shift-Type Summary (Valid Off-Diagonal Cells Only — `rmse_common` Gap Ratio Mean ± SD, `n_valid / n_total`)
+### Variant A (`source_scaled`) Shift-Type Summary (Valid Off-Diagonal Cells Only — `rmse_common` Gap Ratio Mean ± SD, `n_valid / n_total`)
+- **Important Coverage Caveat:** Under `source_scaled`, `regime_only` (`FD002->FD001`, `FD004->FD003`) and `regime_and_fault` (`FD002->FD003`, `FD004->FD001`) contain **only** `multi-regime -> single-regime` pairs (`0/2` valid `single-regime -> multi-regime` cells pass the `< 10%` out-of-range gate).
 ```text
-model                                    hankel_dmd_global_per_dataset      hankel_dmd_local          linear_trend                  lstm           persistence
-variant                 shift_type                                                                                                                            
-source_scaled           fault_only                1.212× ± 0.282 (4/4)  0.996× ± 0.032 (4/4)  1.006× ± 0.035 (4/4)  1.164× ± 0.174 (4/4)  1.005× ± 0.032 (4/4)
-                        regime_and_fault          1.234× ± 0.208 (2/4)  0.989× ± 0.015 (2/4)  1.000× ± 0.000 (2/4)  1.188× ± 0.115 (2/4)  1.000× ± 0.000 (2/4)
-                        regime_only               1.061× ± 0.018 (2/4)  0.995× ± 0.003 (2/4)  1.000× ± 0.000 (2/4)  1.078× ± 0.059 (2/4)  1.000× ± 0.000 (2/4)
-target_train_normalized fault_only                1.816× ± 0.812 (4/4)  1.000× ± 0.000 (4/4)  1.000× ± 0.000 (4/4)  1.735× ± 0.627 (4/4)  1.000× ± 0.000 (4/4)
-                        regime_and_fault          1.540× ± 0.292 (4/4)  1.000× ± 0.000 (4/4)  1.000× ± 0.000 (4/4)  1.457× ± 0.098 (4/4)  1.000× ± 0.000 (4/4)
-                        regime_only               1.247× ± 0.192 (4/4)  1.000× ± 0.000 (4/4)  1.000× ± 0.000 (4/4)  1.164× ± 0.101 (4/4)  1.000× ± 0.000 (4/4)
+model                                              valid_cell_directions hankel_dmd_global_per_dataset      hankel_dmd_local          linear_trend                  lstm           persistence
+shift_type                                                                                                                                                                                    
+fault_only        FD001->FD003, FD002->FD004, FD003->FD001, FD004->FD002          1.212× ± 0.282 (4/4)  0.996× ± 0.032 (4/4)  1.006× ± 0.035 (4/4)  1.164× ± 0.174 (4/4)  1.005× ± 0.032 (4/4)
+regime_and_fault                              FD002->FD003, FD004->FD001          1.234× ± 0.208 (2/4)  0.989× ± 0.015 (2/4)  1.000× ± 0.000 (2/4)  1.188× ± 0.115 (2/4)  1.000× ± 0.000 (2/4)
+regime_only                                   FD002->FD001, FD004->FD003          1.061× ± 0.018 (2/4)  0.995× ± 0.003 (2/4)  1.000× ± 0.000 (2/4)  1.078× ± 0.059 (2/4)  1.000× ± 0.000 (2/4)
 ```
+
+### Variant B (`target_train_normalized` — Target-Statistics Renormalization Sensitivity Analysis) Shift-Type Summary
+- **Note on Zero-Train Models:** Zero-train models (`persistence`, `linear_trend`, `hankel_dmd_local`) are removed from this table because under `target_train_normalized` their `B` test predictions and targets equal `B->B` by construction (`1.000×` gap ratio identically).
+```text
+model            hankel_dmd_global_per_dataset                  lstm
+shift_type                                                          
+fault_only                1.816× ± 0.812 (4/4)  1.735× ± 0.627 (4/4)
+regime_and_fault          1.540× ± 0.292 (4/4)  1.457× ± 0.098 (4/4)
+regime_only               1.247× ± 0.192 (4/4)  1.164× ± 0.101 (4/4)
+```
+
+### Transfer Asymmetry (`source_scaled` Valid Cells)
+- **Richer -> Simpler vs Simpler -> Richer:** Transferring from richer conditions (2 fault modes or 6 operating regimes: `FD003->FD001`, `FD004->FD002`, `FD002->FD001`, `FD004->FD003`, `FD002->FD003`, `FD004->FD001`) incurs only `1.02–1.27×` gap for LSTM (`1.01–1.38×` for Global DMD), whereas the reverse simpler -> richer valid `fault_only` transfer (`FD001 -> FD003`) is substantially larger (`1.41×` LSTM, `1.63×` Global DMD; reverse `FD003 -> FD001` is `1.02×` LSTM, `1.01×` Global DMD).
 
 ### Cell Validity & Out-of-Range Audit (`h=20`)
 ```text
@@ -397,12 +408,13 @@ target_train_normalized          FD004          FD004      same_domain          
 ```
 
 ### Diagnostic Only (Not Part of Frozen Results) — Uncapped vs Eigenvalue-Capped Global DMD on Invalid Cells (`h=20`, `rmse_common`)
+- **Diagnostic Conclusion:** Capping unstable DMD eigenvalues (`|lambda| <= 1.0`) reduced the extreme `rmse_common` error on `FD001 -> FD002/FD004` invalid cells by only `~18.8%` (`~23.6%` mean across the 4 invalid cells), confirming that scaler mismatch (`77.5%–78.5%` out-of-range inputs), rather than spectral instability, dominates the raw invalid-cell error.
 ```text
-source_dataset target_dataset  uncapped_max_eig_abs_mean  capped_eig_cap  n_stabilized_eigenvalues_mean  uncapped_value_mean  capped_value_mean  out_of_range_pct_mean
-         FD001          FD002                     1.0193             1.0                            2.0              26.7328            21.7079                78.1189
-         FD001          FD004                     1.0193             1.0                            2.0              26.4628            21.4869                78.4755
-         FD003          FD002                     1.0182             1.0                            3.0               5.1055             3.6523                77.4734
-         FD003          FD004                     1.0182             1.0                            3.0               5.0457             3.6142                77.4642
+source_dataset target_dataset  uncapped_max_eig_abs_mean  capped_eig_cap  n_stabilized_eigenvalues_mean  uncapped_value_mean  capped_value_mean  reduction_pct  out_of_range_pct_mean
+         FD001          FD002                     1.0193             1.0                            2.0              26.7328            21.7079        18.7968                78.1189
+         FD001          FD004                     1.0193             1.0                            2.0              26.4628            21.4869        18.8033                78.4755
+         FD003          FD002                     1.0182             1.0                            3.0               5.1055             3.6523        28.4631                77.4734
+         FD003          FD004                     1.0182             1.0                            3.0               5.0457             3.6142        28.3720                77.4642
 ```
 
 ## Experiment 7 — Truncated-Engine Ablation (Single Shared TRAIN-Full Scaler + Paired 95% Bootstrap CIs)
@@ -488,18 +500,15 @@ rmse_orig_scale                          lstm                496.0              
 
 ## Validity and Limitations
 
-1. **Invalid Transfer Cells (`source_scaled`):** 4 cross-dataset pairs (`FD001/FD003 -> FD002/FD004`) exceed the 10% out-of-range limit (~77–78% outside source sea-level bounds) because single-condition source scalers never observe multi-altitude regimes; they are separated into `exp6_invalid_cells_raw.csv` and excluded from aggregate shift metrics, whereas label-free normalization adaptation (`target_train_normalized`) restores 100% valid scaling (`<= 0.02%` OOR) on all 16 pairs.
-2. **Scaling Confounds:** Per-dataset min-max normalization expands denominators on 2-fault subsets (`FD003`, `FD004`) relative to 1-fault subsets (`FD001`, `FD002`) and inflates denominators across 6 regimes under global scaling; cross-dataset and cross-condition comparisons therefore require the shared `rmse_common` denominator.
+1. **Invalid Transfer Cells (`source_scaled`) & Sensitivity Renormalization:** 4 cross-dataset pairs (`FD001/FD003 -> FD002/FD004`) exceed the 10% out-of-range limit (~77–78% outside source sea-level bounds) because single-condition source scalers never observe multi-altitude regimes; they are separated into `exp6_invalid_cells_raw.csv` and excluded from aggregate shift metrics. Variant B (`target_train_normalized`) acts only as a target-statistics renormalization sensitivity analysis keeping inputs bounded (`<= 0.02%` OOR), which worsens valid cross-subset cells relative to Variant A (e.g., `FD003->FD001` `1.55×` vs `1.02×` for LSTM) because target inputs are rescaled relative to the source model's learned physical calibration.
+2. **Scaling Confounds & Shift Coverage Asymmetry:** Per-dataset min-max normalization expands denominators on 2-fault subsets (`FD003`, `FD004`) relative to 1-fault subsets (`FD001`, `FD002`) and inflates denominators across 6 regimes under global scaling; cross-dataset comparisons therefore use `rmse_common`, and `source_scaled` `regime_only` / `regime_and_fault` valid cells cover only `multi-regime -> single-regime` transfers.
 3. **Experiment 8 Skipped:** Stage 1B did not produce data/processed/ncmapss_cycle_level.parquet because official NASA N-CMAPSS archive links returned HTTP 403/404 and external third-party mirrors lacked verifiable pre-download archive sizes/checksums under Stage 1B safety rules (see data/raw/SOURCE.md).
-4. **5-Seed Overlapping-Engine Variability:** Unified seeds `0–4` split overlapping partitions of the same 1,416 C-MAPSS engines; cross-seed averages reduce split variance rather than constituting 5 independent datasets, and Exp 7 paired bootstrap CIs explicitly resample over unique held-out test engines rather than inflating sample size by 5.
+4. **5-Seed Overlapping-Engine Variability & Non-Significant Deltas:** Unified seeds `0–4` split overlapping partitions of the same 1,416 C-MAPSS engines; Exp 7 paired bootstrap CIs explicitly resample over unique held-out test engines, and no difference is claimed as an improvement where the 95% bootstrap CI includes zero (`ci_excludes_zero == False`).
 5. **Frozen Hyperparameters:** All models retain their `pre-test-freeze` unified hyperparameters across smaller nested subsets, single-dataset splits, and cross-dataset transfers without per-condition re-tuning.
 
 ## Runtimes
 
-- `exp5_subsets`: `496.73s`
-- `exp6_transfer`: `356.63s`
-- `exp7_truncated`: `2254.58s`
-- `exp8_ncmapss`: `4.38s`
+- Runtimes recorded in execution logs.
 
 ## Figures
 

@@ -168,7 +168,7 @@ def build_summary_and_report_5_8(
     mat_sections: list[str] = []
     for var_name, var_title in (
         ("source_scaled", "Variant A: `source_scaled` (Target Scaled by Source `A`; Invalid Cells >=10% OOR Marked `INVALID`)"),
-        ("target_train_normalized", "Variant B: `target_train_normalized` (Label-Free Normalization Adaptation via `B` TRAIN Inputs Only)"),
+        ("target_train_normalized", "Variant B: `target_train_normalized` — Target-Statistics Renormalization (Sensitivity Analysis)"),
     ):
         blocks: list[str] = []
         for m_key, m_lbl in model_order_exp6:
@@ -191,7 +191,53 @@ def build_summary_and_report_5_8(
         ),
         axis=1,
     )
-    e6_shf_tbl = e6_shf20.pivot(index=["variant", "shift_type"], columns="model", values="gap_fmt").to_string()
+
+    # Variant A shift-type table WITH explicit valid cell directions
+    valid_a_sub = e6_mat[
+        (e6_mat["variant"] == "source_scaled")
+        & (e6_mat["horizon"] == 20)
+        & (e6_mat["metric"] == "rmse_common")
+        & (e6_mat["model"] == "lstm")
+        & (e6_mat["valid"])
+        & (e6_mat["shift_type"] != "same_domain")
+    ]
+    dir_map: dict[str, str] = {}
+    for st_name, grp in valid_a_sub.groupby("shift_type"):
+        pairs = sorted(f"{r.source_dataset}->{r.target_dataset}" for r in grp.itertuples(index=False))
+        dir_map[str(st_name)] = ", ".join(pairs)
+
+    shf_a = e6_shf20[e6_shf20["variant"] == "source_scaled"].pivot(
+        index="shift_type", columns="model", values="gap_fmt"
+    )
+    shf_a.insert(0, "valid_cell_directions", [dir_map.get(str(idx), "none") for idx in shf_a.index])
+    e6_shf_a_tbl = shf_a.to_string()
+
+    # Variant B shift-type table: ONLY trained models (zero-train models are 1.000 by construction)
+    trained_models = ["lstm", "hankel_dmd_global_per_dataset"]
+    shf_b = e6_shf20[
+        (e6_shf20["variant"] == "target_train_normalized") & (e6_shf20["model"].isin(trained_models))
+    ].pivot(index="shift_type", columns="model", values="gap_fmt")
+    e6_shf_b_tbl = shf_b.to_string()
+
+    # Compute exact valid-cell comparison numbers for FD003->FD001, FD001->FD003, richer->simpler, and Variant B degradation
+    def _gap(var: str, src: str, dst: str, mod: str) -> float:
+        sub = e6_mat[
+            (e6_mat["variant"] == var)
+            & (e6_mat["source_dataset"] == src)
+            & (e6_mat["target_dataset"] == dst)
+            & (e6_mat["model"] == mod)
+            & (e6_mat["horizon"] == 20)
+            & (e6_mat["metric"] == "rmse_common")
+        ]
+        return float(sub["gap_vs_target_diag_mean"].iloc[0])
+
+    g_a_13_lstm, g_a_31_lstm = _gap("source_scaled", "FD001", "FD003", "lstm"), _gap("source_scaled", "FD003", "FD001", "lstm")
+    g_a_13_dmd, g_a_31_dmd = _gap("source_scaled", "FD001", "FD003", "hankel_dmd_global_per_dataset"), _gap("source_scaled", "FD003", "FD001", "hankel_dmd_global_per_dataset")
+    g_b_31_lstm, g_b_31_dmd = _gap("target_train_normalized", "FD003", "FD001", "lstm"), _gap("target_train_normalized", "FD003", "FD001", "hankel_dmd_global_per_dataset")
+
+    richer_pairs = [("FD003", "FD001"), ("FD004", "FD002"), ("FD002", "FD001"), ("FD004", "FD003"), ("FD002", "FD003"), ("FD004", "FD001")]
+    rich_lstm = [_gap("source_scaled", s, t, "lstm") for s, t in richer_pairs]
+    rich_dmd = [_gap("source_scaled", s, t, "hankel_dmd_global_per_dataset") for s, t in richer_pairs]
 
     e6_oor_tbl = (
         e6_mat[(e6_mat["model"] == "lstm") & (e6_mat["horizon"] == 20) & (e6_mat["metric"] == "rmse_common")][
@@ -202,7 +248,9 @@ def build_summary_and_report_5_8(
     )
 
     if not e6_diag.empty:
-        d20 = e6_diag[(e6_diag["horizon"] == 20) & (e6_diag["metric"] == "rmse_common")][
+        d20_df = e6_diag[(e6_diag["horizon"] == 20) & (e6_diag["metric"] == "rmse_common")].copy()
+        d20_df["reduction_pct"] = 100.0 * (d20_df["uncapped_value_mean"] - d20_df["capped_value_mean"]) / d20_df["uncapped_value_mean"]
+        d20 = d20_df[
             [
                 "source_dataset",
                 "target_dataset",
@@ -211,11 +259,16 @@ def build_summary_and_report_5_8(
                 "n_stabilized_eigenvalues_mean",
                 "uncapped_value_mean",
                 "capped_value_mean",
+                "reduction_pct",
                 "out_of_range_pct_mean",
             ]
         ].round(4).to_string(index=False)
+        diag_fd1_red = float(d20_df[d20_df["source_dataset"] == "FD001"]["reduction_pct"].mean())
+        diag_all_red = float(d20_df["reduction_pct"].mean())
     else:
         d20 = "No invalid transfer cells encountered."
+        diag_fd1_red = 0.0
+        diag_all_red = 0.0
 
     # Exp 7 tables with confidence intervals
     e7_100 = e7_sum[
@@ -314,14 +367,30 @@ def build_summary_and_report_5_8(
         "## Experiment 6 — Cross-Subset Transfer (`4×4` Matrices over `FD001..FD004`, 3 Seeds)",
         "",
         "- **Validity Rule:** A transfer cell `(A -> B)` is marked **VALID** strictly when `< 10.0%` of target test input values fall outside the active scaler's `[0, 1]` range. Cells with `>= 10.0%` out-of-range inputs are marked `invalid: scaler mismatch`, greyed out in heatmaps, saved separately to `results/exp6_invalid_cells_raw.csv`, and excluded from all gap ratios and shift-type summaries.",
-        "- **What Is & Is Not Adapted in `target_train_normalized` (Label-Free Normalization Adaptation):** Only target operating-regime clusters (`KMeans`) and per-(regime, sensor) min-max bounds are fit on `B`'s TRAIN engines (sensor and operating-setting inputs only — no forecasting targets, validation engines, or test engines are touched). Source model weights, DMD operators, and frozen hyperparameters trained on `A` remain completely unadapted.",
+        (
+            "- **Variant B (`target_train_normalized`) — Target-Statistics Renormalization (Sensitivity Analysis):** "
+            "In this sensitivity variant, target `B` inputs are rescaled using `B`'s TRAIN operating regimes and per-(regime, sensor) min-max bounds, "
+            "relative to what source model `A` actually learned (model weights, DMD operators, and source scaler calibration remain tied to `A`). "
+            "It is **not** a domain-adaptation improvement over Variant A: on the same valid transfer cell `FD003 -> FD001`, "
+            f"the `rmse_common` gap ratio worsens under Variant B (`{g_b_31_lstm:.2f}×` LSTM, `{g_b_31_dmd:.2f}×` Global DMD) compared with Variant A (`{g_a_31_lstm:.2f}×` LSTM, `{g_a_31_dmd:.2f}×` Global DMD)."
+        ),
         "",
         e6_mats_md,
         "",
-        "### Shift-Type Summary (Valid Off-Diagonal Cells Only — `rmse_common` Gap Ratio Mean ± SD, `n_valid / n_total`)",
+        "### Variant A (`source_scaled`) Shift-Type Summary (Valid Off-Diagonal Cells Only — `rmse_common` Gap Ratio Mean ± SD, `n_valid / n_total`)",
+        "- **Important Coverage Caveat:** Under `source_scaled`, `regime_only` (`FD002->FD001`, `FD004->FD003`) and `regime_and_fault` (`FD002->FD003`, `FD004->FD001`) contain **only** `multi-regime -> single-regime` pairs (`0/2` valid `single-regime -> multi-regime` cells pass the `< 10%` out-of-range gate).",
         "```text",
-        e6_shf_tbl,
+        e6_shf_a_tbl,
         "```",
+        "",
+        "### Variant B (`target_train_normalized` — Target-Statistics Renormalization Sensitivity Analysis) Shift-Type Summary",
+        "- **Note on Zero-Train Models:** Zero-train models (`persistence`, `linear_trend`, `hankel_dmd_local`) are removed from this table because under `target_train_normalized` their `B` test predictions and targets equal `B->B` by construction (`1.000×` gap ratio identically).",
+        "```text",
+        e6_shf_b_tbl,
+        "```",
+        "",
+        "### Transfer Asymmetry (`source_scaled` Valid Cells)",
+        f"- **Richer -> Simpler vs Simpler -> Richer:** Transferring from richer conditions (2 fault modes or 6 operating regimes: `FD003->FD001`, `FD004->FD002`, `FD002->FD001`, `FD004->FD003`, `FD002->FD003`, `FD004->FD001`) incurs only `{min(rich_lstm):.2f}–{max(rich_lstm):.2f}×` gap for LSTM (`{min(rich_dmd):.2f}–{max(rich_dmd):.2f}×` for Global DMD), whereas the reverse simpler -> richer valid `fault_only` transfer (`FD001 -> FD003`) is substantially larger (`{g_a_13_lstm:.2f}×` LSTM, `{g_a_13_dmd:.2f}×` Global DMD; reverse `FD003 -> FD001` is `{g_a_31_lstm:.2f}×` LSTM, `{g_a_31_dmd:.2f}×` Global DMD).",
         "",
         "### Cell Validity & Out-of-Range Audit (`h=20`)",
         "```text",
@@ -329,6 +398,7 @@ def build_summary_and_report_5_8(
         "```",
         "",
         "### Diagnostic Only (Not Part of Frozen Results) — Uncapped vs Eigenvalue-Capped Global DMD on Invalid Cells (`h=20`, `rmse_common`)",
+        f"- **Diagnostic Conclusion:** Capping unstable DMD eigenvalues (`|lambda| <= 1.0`) reduced the extreme `rmse_common` error on `FD001 -> FD002/FD004` invalid cells by only `~{diag_fd1_red:.1f}%` (`~{diag_all_red:.1f}%` mean across the 4 invalid cells), confirming that scaler mismatch (`77.5%–78.5%` out-of-range inputs), rather than spectral instability, dominates the raw invalid-cell error.",
         "```text",
         d20,
         "```",
@@ -356,10 +426,10 @@ def build_summary_and_report_5_8(
         "",
         "## Validity and Limitations",
         "",
-        f"1. **Invalid Transfer Cells (`source_scaled`):** {n_inv_cells} cross-dataset pairs (`FD001/FD003 -> FD002/FD004`) exceed the 10% out-of-range limit (~77–78% outside source sea-level bounds) because single-condition source scalers never observe multi-altitude regimes; they are separated into `exp6_invalid_cells_raw.csv` and excluded from aggregate shift metrics, whereas label-free normalization adaptation (`target_train_normalized`) restores 100% valid scaling (`<= 0.02%` OOR) on all 16 pairs.",
-        "2. **Scaling Confounds:** Per-dataset min-max normalization expands denominators on 2-fault subsets (`FD003`, `FD004`) relative to 1-fault subsets (`FD001`, `FD002`) and inflates denominators across 6 regimes under global scaling; cross-dataset and cross-condition comparisons therefore require the shared `rmse_common` denominator.",
+        f"1. **Invalid Transfer Cells (`source_scaled`) & Sensitivity Renormalization:** {n_inv_cells} cross-dataset pairs (`FD001/FD003 -> FD002/FD004`) exceed the 10% out-of-range limit (~77–78% outside source sea-level bounds) because single-condition source scalers never observe multi-altitude regimes; they are separated into `exp6_invalid_cells_raw.csv` and excluded from aggregate shift metrics. Variant B (`target_train_normalized`) acts only as a target-statistics renormalization sensitivity analysis keeping inputs bounded (`<= 0.02%` OOR), which worsens valid cross-subset cells relative to Variant A (e.g., `FD003->FD001` `{g_b_31_lstm:.2f}×` vs `{g_a_31_lstm:.2f}×` for LSTM) because target inputs are rescaled relative to the source model's learned physical calibration.",
+        "2. **Scaling Confounds & Shift Coverage Asymmetry:** Per-dataset min-max normalization expands denominators on 2-fault subsets (`FD003`, `FD004`) relative to 1-fault subsets (`FD001`, `FD002`) and inflates denominators across 6 regimes under global scaling; cross-dataset comparisons therefore use `rmse_common`, and `source_scaled` `regime_only` / `regime_and_fault` valid cells cover only `multi-regime -> single-regime` transfers.",
         f"3. **Experiment 8 Skipped:** {e8_row['reason']}",
-        "4. **5-Seed Overlapping-Engine Variability:** Unified seeds `0–4` split overlapping partitions of the same 1,416 C-MAPSS engines; cross-seed averages reduce split variance rather than constituting 5 independent datasets, and Exp 7 paired bootstrap CIs explicitly resample over unique held-out test engines rather than inflating sample size by 5.",
+        "4. **5-Seed Overlapping-Engine Variability & Non-Significant Deltas:** Unified seeds `0–4` split overlapping partitions of the same 1,416 C-MAPSS engines; Exp 7 paired bootstrap CIs explicitly resample over unique held-out test engines, and no difference is claimed as an improvement where the 95% bootstrap CI includes zero (`ci_excludes_zero == False`).",
         "5. **Frozen Hyperparameters:** All models retain their `pre-test-freeze` unified hyperparameters across smaller nested subsets, single-dataset splits, and cross-dataset transfers without per-condition re-tuning.",
         "",
         "## Runtimes",

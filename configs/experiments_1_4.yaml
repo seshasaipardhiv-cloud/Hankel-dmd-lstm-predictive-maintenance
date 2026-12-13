@@ -1,0 +1,95 @@
+experiment_config_version: 1
+quick_seed: 0
+full_seeds:
+- 0
+- 1
+- 2
+- 3
+- 4
+
+experiment_1:
+  horizons:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  - 6
+  - 7
+  - 8
+  - 9
+  - 10
+  - 11
+  - 12
+  - 13
+  - 14
+  - 15
+  - 16
+  - 17
+  - 18
+  - 19
+  - 20
+  datasets:
+  - unified
+  - FD001
+  - FD002
+  - FD003
+  - FD004
+
+experiment_2:
+  fractions:
+  - 0.05
+  - 0.1
+  - 0.25
+  - 0.5
+  - 0.75
+  - 1.0
+  quick_fractions:
+  - 0.05
+  - 0.25
+  - 1.0
+  val_early_stop_fixed: true
+
+experiment_3:
+  sigmas:
+  - 0.0
+  - 0.01
+  - 0.02
+  - 0.05
+  - 0.1
+  - 0.2
+  quick_sigmas:
+  - 0.0
+  - 0.05
+  - 0.2
+  horizons:
+  - 1
+  - 5
+  - 10
+  - 20
+  train_noise_sigma: 0.05
+  train_noise_eval_sigmas:
+  - 0.0
+  - 0.05
+  - 0.2
+
+experiment_4:
+  # Stage boundaries fixed prior to seeing Stage 7A results:
+  # healthy: [0.0, 0.33), early_degradation: [0.33, 0.66), late_degradation: [0.66, 1.0]
+  stage_bins:
+  - 0.0
+  - 0.33
+  - 0.66
+  - 1.000001
+  stage_labels:
+  - healthy
+  - early_degradation
+  - late_degradation
+  horizons:
+  - 1
+  - 5
+  - 10
+  - 20
+  variants:
+  - all_test_engines
+  - full_run_only

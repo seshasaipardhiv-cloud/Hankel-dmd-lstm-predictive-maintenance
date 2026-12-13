@@ -39,17 +39,21 @@ ALL_MODELS_ORDER: list[tuple[str, str, str, str]] = [
 
 def load_experiment_configs(
     root: Path | None = None,
+    exp_config_name: str = "experiments_1_4.yaml",
 ) -> tuple[Path, dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]:
-    """Load frozen Stage 6 configs alongside Stage 7A experiment config."""
+    """Load frozen Stage 6 configs alongside a Stage 7 experiment config."""
     proj_root = root if root is not None else get_project_root()
     base_cfg = load_config(proj_root / "configs" / "base.yaml")
     dmd_cfg = yaml.safe_load((proj_root / "configs" / "hankel_dmd_best.yaml").read_text(encoding="utf-8"))
     lstm_cfg = yaml.safe_load((proj_root / "configs" / "lstm_best.yaml").read_text(encoding="utf-8"))
-    exp_cfg = yaml.safe_load((proj_root / "configs" / "experiments_1_4.yaml").read_text(encoding="utf-8"))
+    exp_cfg = yaml.safe_load((proj_root / "configs" / exp_config_name).read_text(encoding="utf-8"))
     return proj_root, base_cfg, dmd_cfg, lstm_cfg, exp_cfg
 
 
-def get_provenance(root: Path) -> tuple[str, str]:
+def get_provenance(
+    root: Path,
+    exp_config_rel: str = "configs/experiments_1_4.yaml",
+) -> tuple[str, str]:
     """Return current git HEAD commit hash and SHA-256 over all frozen configs."""
     commit = subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=root, text=True
@@ -61,7 +65,7 @@ def get_provenance(root: Path) -> tuple[str, str]:
         "configs/sensors_common.yaml",
         "configs/hankel_dmd_best.yaml",
         "configs/lstm_best.yaml",
-        "configs/experiments_1_4.yaml",
+        exp_config_rel,
     ):
         p = root / rel
         hasher.update(rel.encode("utf-8"))

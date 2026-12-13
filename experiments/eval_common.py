@@ -162,6 +162,9 @@ def evaluate_with_common_metric(
     allow_test: bool = True,
     chunk_size: int = 4096,
     input_store_override: LazyWindowStore | None = None,
+    noise_sigma: float = 0.0,
+    noise_seed: int | None = None,
+    stride: int = 1,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Evaluate a Forecaster returning rmse, rmse_cum, rmse_orig_scale, rmse_common, rmse_common_cum.
 
@@ -169,6 +172,9 @@ def evaluate_with_common_metric(
     ``target_train_normalized`` adaptation (``store`` carries target-train-fitted
     regimes/scaler used for both normalized input X, target Y, and inverse transform
     to physical units before dividing by ``pooled_stds``).
+
+    When ``noise_sigma > 0``, seeded Gaussian noise in normalized units is added
+    to INPUT windows ``X`` only; targets ``Y`` remain clean.
     """
     if split == "test" and not allow_test:
         raise PermissionError("Evaluating on split='test' requires allow_test=True.")
@@ -177,6 +183,12 @@ def evaluate_with_common_metric(
     max_h = max(int(h) for h in horizons)
     horizons_report = [int(h) for h in horizons]
     idx_df = eval_store.build_window_index(horizon=max_h, split=split)
+    if int(stride) > 1:
+        idx_df = (
+            idx_df.groupby("engine_uid", sort=False, group_keys=False)
+            .nth(slice(None, None, int(stride)))
+            .reset_index(drop=True)
+        )
 
     mask = idx_df["split"] == split
     if scope != "unified":
@@ -191,6 +203,9 @@ def evaluate_with_common_metric(
             elif k == "dataset":
                 vals = {v} if isinstance(v, str) else set(v)
                 mask &= idx_df["dataset"].isin(vals)
+            elif k == "life_fraction_range":
+                lo_lf, hi_lf = float(v[0]), float(v[1])
+                mask &= (idx_df["life_fraction"] >= lo_lf) & (idx_df["life_fraction"] < hi_lf)
             else:
                 raise KeyError(f"Unsupported filter key: {k!r}")
 
@@ -205,6 +220,11 @@ def evaluate_with_common_metric(
     f_in = eval_store.n_input_features
     f_out = eval_store.n_sensor_features
     n_total = len(filtered_idx)
+    noise_rng = (
+        np.random.default_rng(int(seed) if noise_seed is None else int(noise_seed))
+        if float(noise_sigma) > 0.0
+        else None
+    )
 
     # Engine buckets: uid -> stats
     buckets: dict[str, dict[str, Any]] = {}
@@ -231,6 +251,9 @@ def evaluate_with_common_metric(
                 xb[i] = traj.sensors_scaled[x_start : end_pos + 1]
             yb[i] = traj.sensors_scaled[y_start:y_end]
             regb[i] = traj.regime_ids[y_start:y_end]
+
+        if noise_rng is not None:
+            xb = (xb + noise_rng.normal(0.0, float(noise_sigma), size=xb.shape)).astype(np.float32)
 
         with track_timing_and_memory(label=f"{model.name}_7c_pred") as t_p:
             if getattr(model, "requires_dataset_ids", False):

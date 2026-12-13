@@ -1,0 +1,83 @@
+base_config: configs/base.yaml
+dmd_best_config: configs/hankel_dmd_best.yaml
+lstm_best_config: configs/lstm_best.yaml
+
+noise_floor:
+  smoother_window: 7
+  smoother_polyorder: 1
+  min_cycle_length: 9
+  sensitivity_pct: 0.10
+  output_csv: results/noise_floor_train.csv
+
+bootstrap:
+  n_resamples: 2000
+  ci_level: 0.95
+  seed: 2026
+
+exp1_horizon:
+  seeds: [0, 1, 2, 3, 4]
+  max_horizon: 20
+  horizons_all: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+  horizons_table: [1, 5, 10, 20]
+  datasets: [unified, FD001, FD002, FD003, FD004]
+  output_csv: results/exp1_horizon_long.csv
+  summary_csv: results/exp1_excess_and_appendix.csv
+  figure_path: reports/figures/exp1_horizon_growth.png
+
+exp2_training_fraction:
+  fractions: [0.05, 0.10, 0.25, 0.50, 0.75, 1.00]
+  seeds_small: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+  seeds_large: [0, 1, 2, 3, 4]
+  small_fraction_cutoff: 0.25
+  extra_splits_dir: data/processed/exp2_extra_splits
+  horizon_eval: 20
+  horizons_report: [1, 5, 10, 20]
+  quick_fractions: [0.05, 0.25]
+  quick_seeds: [0]
+  lstm_tune_grid:
+    hidden_size: [32, 64, 128]
+    dropout: [0.0, 0.2, 0.4]
+    learning_rate: [0.001, 0.0003]
+    quick_hidden_size: [64]
+    quick_dropout: [0.2]
+    quick_learning_rate: [0.001, 0.0003]
+  dmd_tune_grid:
+    q: [5, 10, 15, 20]
+    rank: [5, 10, 20, 40, 0.99]
+    reg: [0.0, 1.0, 100.0]
+    global_scope: [pooled, per_dataset]
+    stride_eval_tuning: 5
+    quick_q: [10, 15]
+    quick_rank: [10, 0.99]
+    quick_reg: [0.0, 1.0]
+    quick_global_scope: [per_dataset]
+  output_csv: results/exp2_training_fraction.csv
+  per_engine_csv: results/exp2_training_fraction_per_engine.csv
+  bootstrap_csv: results/exp2_bootstrap_ci.csv
+  tuning_csv: results/exp2_retuning_val.csv
+  figure_path: reports/figures/exp2_training_fraction.png
+
+exp3_noise:
+  seeds: [0, 1, 2, 3, 4]
+  sigmas: [0.0, 0.01, 0.02, 0.05, 0.1, 0.2]
+  train_noise_sigmas: [0.0, 0.05, 0.10]
+  horizons_report: [1, 5, 10, 20]
+  quick_sigmas: [0.0, 0.1]
+  quick_train_noise_sigmas: [0.0, 0.10]
+  output_csv: results/exp3_noise.csv
+  per_engine_csv: results/exp3_noise_per_engine.csv
+  bootstrap_csv: results/exp3_bootstrap_ci.csv
+  figure_path: reports/figures/exp3_noise_sensitivity.png
+
+exp4_stage:
+  seeds: [0, 1, 2, 3, 4]
+  primary_cohort: full_run_only
+  cohorts: [full_run_only, all_test_engines]
+  boundaries: [0.33, 0.66]
+  labels: [healthy, early_degradation, late_degradation]
+  horizons_report: [1, 5, 10, 20]
+  output_csv: results/exp4_stage.csv
+  per_engine_csv: results/exp4_stage_per_engine.csv
+  bootstrap_csv: results/exp4_bootstrap_ci.csv
+  figure_full_run: reports/figures/exp4_stage_full_run_only.png
+  figure_all: reports/figures/exp4_stage_all_test_engines.png

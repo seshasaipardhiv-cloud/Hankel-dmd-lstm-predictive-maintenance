@@ -1,0 +1,102 @@
+experiment_config_version: 1
+quick_seed: 0
+full_seeds:
+- 0
+- 1
+- 2
+- 3
+- 4
+
+common_metric:
+  name: rmse_common
+  denominator: unified_train_pooled_std_orig_units
+  per_seed_train_only: true
+
+experiment_5:
+  datasets:
+  - FD001
+  - FD002
+  - FD003
+  - FD004
+  ablation_datasets:
+  - FD002
+  - FD004
+  horizons:
+  - 1
+  - 5
+  - 10
+  - 20
+  models:
+  - persistence
+  - linear_trend
+  - hankel_dmd_local
+  - hankel_dmd_global_per_dataset
+  - lstm
+  regime_ablation_modes:
+  - regime_aware
+  - global_single_regime
+
+experiment_6:
+  seeds:
+  - 0
+  - 1
+  - 2
+  quick_seeds:
+  - 0
+  datasets:
+  - FD001
+  - FD002
+  - FD003
+  - FD004
+  horizons:
+  - 1
+  - 5
+  - 10
+  - 20
+  models:
+  - persistence
+  - linear_trend
+  - hankel_dmd_local
+  - hankel_dmd_global_per_dataset
+  - lstm
+  out_of_range_validity_threshold_pct: 10.0
+  variants:
+  - source_scaled
+  - target_train_normalized
+  diagnostic_eig_cap: 1.0
+
+experiment_7:
+  seeds:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  quick_seeds:
+  - 0
+  fractions:
+  - 0.05
+  - 0.1
+  - 0.25
+  - 0.5
+  - 0.75
+  - 1.0
+  quick_fractions:
+  - 0.05
+  - 0.25
+  - 1.0
+  horizons:
+  - 1
+  - 5
+  - 10
+  - 20
+  trainable_models:
+  - hankel_dmd_global_per_dataset
+  - lstm
+  reference_models:
+  - persistence
+  - linear_trend
+  - hankel_dmd_local
+  bootstrap_resamples: 2000
+  bootstrap_seed: 2026
+  ci_level: 0.95

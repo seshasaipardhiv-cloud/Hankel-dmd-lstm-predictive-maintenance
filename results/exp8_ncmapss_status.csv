@@ -1,0 +1,2 @@
+experiment_id,status,parquet_path,parquet_exists,reason,git_commit,config_hash
+exp8_ncmapss,skipped,data\processed\ncmapss_cycle_level.parquet,False,Stage 1B did not produce data/processed/ncmapss_cycle_level.parquet because official NASA N-CMAPSS archive links returned HTTP 403/404 and external third-party mirrors lacked verifiable pre-download archive sizes/checksums under Stage 1B safety rules (see data/raw/SOURCE.md).,d08da004f145f5d9758cc28cbb6b9f074741fb2f,6fbacc3526bbcf68f143fe74d1bbebad16c80e87ca5c42ef0707ae2d8a10a8b8

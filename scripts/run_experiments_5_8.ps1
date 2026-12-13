@@ -35,7 +35,10 @@ Write-Host "Running Experiment 8 (Conditional N-CMAPSS)..."
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $Sw8.Stop()
 
-$RtJson = "{`"exp5_subsets`": $([math]::Round($Sw5.Elapsed.TotalSeconds, 2)), `"exp6_transfer`": $([math]::Round($Sw6.Elapsed.TotalSeconds, 2)), `"exp7_truncated`": $([math]::Round($Sw7.Elapsed.TotalSeconds, 2)), `"exp8_ncmapss`": $([math]::Round($Sw8.Elapsed.TotalSeconds, 2))}"
+$Rt5 = [math]::Round($Sw5.Elapsed.TotalSeconds, 2)
+$Rt6 = [math]::Round($Sw6.Elapsed.TotalSeconds, 2)
+$Rt7 = [math]::Round($Sw7.Elapsed.TotalSeconds, 2)
+$Rt8 = [math]::Round($Sw8.Elapsed.TotalSeconds, 2)
 Write-Host "Building consolidated Stage 7B summary CSV & report..."
-& $Py -c "import json; from experiments.build_summary_and_report_5_8 import build_summary_and_report_5_8; rt=json.loads('''$RtJson'''); build_summary_and_report_5_8(runtimes_sec=rt)"
+& $Py experiments/build_summary_and_report_5_8.py --rt-exp5 $Rt5 --rt-exp6 $Rt6 --rt-exp7 $Rt7 --rt-exp8 $Rt8
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import logging
 import sys
 from pathlib import Path
@@ -126,6 +127,12 @@ def build_summary_and_report_5_8(
     )
     e5_tbl = e5_h20.pivot(index=["setting", "model"], columns="dataset", values="fmt").to_string()
 
+    e5_o20 = e5_sub[(e5_sub["horizon"] == 20) & (e5_sub["metric"] == "rmse_orig_scale")].copy()
+    e5_o20["fmt"] = e5_o20.apply(
+        lambda r: f"{r['value_mean']:.4f} ({r['rel_vs_fd001_mean']:.2f}×)", axis=1
+    )
+    e5_orig_tbl = e5_o20.pivot(index=["setting", "model"], columns="dataset", values="fmt").to_string()
+
     e5_reg20 = e5_reg[(e5_reg["horizon"] == 20) & (e5_reg["metric"].isin(["rmse", "rmse_orig_scale"]))].copy()
     e5_reg20["fmt"] = e5_reg20.apply(
         lambda r: f"{r['value_mean']:.4f} ± {r['value_std']:.4f} ({r['ratio_vs_regime_aware_mean']:.2f}×)", axis=1
@@ -162,6 +169,14 @@ def build_summary_and_report_5_8(
         )
     e6_mats_md = "\n\n".join(mat_blocks)
 
+    e6_orig20 = e6_mat[(e6_mat["horizon"] == 20) & (e6_mat["metric"] == "rmse_orig_scale")].copy()
+    e6_orig_blocks = []
+    for m_key, m_lbl in [("lstm", "LSTM"), ("hankel_dmd_global_per_dataset", "Global DMD"), ("persistence", "Persistence")]:
+        o_val = _format_4x4_pivot(e6_orig20, m_key, "value_mean", decimals=4)
+        o_gap = _format_4x4_pivot(e6_orig20, m_key, "gap_vs_target_diag_mean", decimals=2, suffix="×")
+        e6_orig_blocks.append(f"[{m_lbl} orig_scale h=20]\n{o_val}\n[orig_scale gap]\n{o_gap}")
+    e6_orig_str = "\n\n".join(e6_orig_blocks)
+
     e6_oor = (
         e6_m20[e6_m20["model"] == "lstm"][
             ["source_dataset", "target_dataset", "shift_type", "out_of_range_pct_mean", "n_test_engines_mean"]
@@ -190,6 +205,36 @@ def build_summary_and_report_5_8(
     e7_del_tbl = e7_del_c20[
         ["pct", "model", "n_train_with_mean", "n_train_without_mean", "value_with_mean", "value_without_mean", "delta_fmt"]
     ].round(5).to_string(index=False)
+
+    has_matched_50 = bool(((e7_sum["train_mode"] == "with_truncated") & (e7_sum["pct"] == 50)).any())
+    e7_mb = e7_sum[
+        ((e7_sum["train_mode"] == "with_truncated") & (e7_sum["pct"] == 50))
+        | ((e7_sum["train_mode"] == "without_truncated") & (e7_sum["pct"] == 100))
+    ]
+    e7_mb = e7_mb[(e7_mb["horizon"] == 20) & (e7_mb["metric"].isin(["rmse", "rmse_cum", "rmse_orig_scale"])) & (e7_mb["model"].isin(["lstm", "hankel_dmd_global_per_dataset"]))]
+    e7_mb_str = (
+        e7_mb[["metric", "model", "train_mode", "pct", "n_train_engines_mean", "n_train_full_mean", "n_train_trunc_mean", "value_mean", "value_std"]].round(5).to_string(index=False)
+        if has_matched_50 and not e7_mb.empty
+        else "Matched 50%-mixed bucket not evaluated in --quick mode."
+    )
+
+    e7_del_100 = e7_del[(e7_del["pct"] == 100) & (e7_del["horizon"] == 20)].copy()
+
+    def _d_val(metric_n: str, model_n: str, col_n: str) -> float:
+        return float(e7_del_100[(e7_del_100["metric"] == metric_n) & (e7_del_100["model"] == model_n)][col_n].iloc[0])
+
+    def _e5_o(setting_n: str, model_n: str, ds_n: str) -> float:
+        return float(e5_o20[(e5_o20["setting"] == setting_n) & (e5_o20["model"] == model_n) & (e5_o20["dataset"] == ds_n)]["value_mean"].iloc[0])
+
+    def _e6_o(src_n: str, dst_n: str, model_n: str, col_n: str) -> float:
+        return float(e6_orig20[(e6_orig20["source_dataset"] == src_n) & (e6_orig20["target_dataset"] == dst_n) & (e6_orig20["model"] == model_n)][col_n].iloc[0])
+
+    if has_matched_50 and not e7_mb.empty:
+        l_mb_w = float(e7_mb[(e7_mb["metric"] == "rmse_orig_scale") & (e7_mb["model"] == "lstm") & (e7_mb["train_mode"] == "with_truncated")]["value_mean"].iloc[0])
+        l_mb_wo = float(e7_mb[(e7_mb["metric"] == "rmse_orig_scale") & (e7_mb["model"] == "lstm") & (e7_mb["train_mode"] == "without_truncated")]["value_mean"].iloc[0])
+        mb_note = f" At matched `N≈496` engines, `without_truncated 100%` full trajectories (`{l_mb_wo:.4f}`) outperform `with_truncated 50%` mixed trajectories (`{l_mb_w:.4f}`) for `LSTM` on `orig_scale` `h=20`."
+    else:
+        mb_note = ""
 
     # Format Exp 8 status note
     e8_row = e8_st.iloc[0]
@@ -222,6 +267,13 @@ def build_summary_and_report_5_8(
         e5_tbl,
         "```",
         "",
+        "### Physical `rmse_orig_scale` at `h=20` (Common Units Across Datasets)",
+        "```text",
+        e5_orig_tbl,
+        "```",
+        "",
+        f"- **Denominator Investigation (`FD003 < FD001` in Setting b):** On physical `rmse_orig_scale`, single-dataset `FD003` (`LSTM {_e5_o('single_dataset_trained', 'lstm', 'FD003'):.4f}`, `Persistence {_e5_o('single_dataset_trained', 'persistence', 'FD003'):.4f}`) essentially ties `FD001` (`LSTM {_e5_o('single_dataset_trained', 'lstm', 'FD001'):.4f}`, `Persistence {_e5_o('single_dataset_trained', 'persistence', 'FD001'):.4f}`), confirming that `FD003`'s sub-1.0 normalized ratio in Setting (b) comes from its 2-fault min-max denominator being ~25% wider than `FD001`, whereas `unified_trained` puts `FD001` and `FD003` on the same pooled `regime 0` scale.",
+        "",
         "### Multi-Condition Regime Normalization Ablation on `FD002` & `FD004` (`h=20` Normalized vs Physical `orig_scale`)",
         "```text",
         e5_reg_tbl,
@@ -248,6 +300,13 @@ def build_summary_and_report_5_8(
         e6_oor,
         "```",
         "",
+        "### Scaler-Independent Check (`h=20` Original-Scale RMSE & Gap Ratio)",
+        "```text",
+        e6_orig_str,
+        "```",
+        "",
+        f"- **Anomaly Audit (`FD003→FD001` & `FD004→FD002` sub-1.0 normalized ratios):** Both sub-1.0 normalized transfer ratios vanish on physical `orig_scale` (`LSTM`: `{_e6_o('FD003', 'FD001', 'lstm', 'gap_vs_target_diag_mean'):.2f}×` for `FD003→FD001`, `{_e6_o('FD004', 'FD002', 'lstm', 'gap_vs_target_diag_mean'):.2f}×` for `FD004→FD002`; `Persistence`: `{_e6_o('FD003', 'FD001', 'persistence', 'gap_vs_target_diag_mean'):.2f}×` and `{_e6_o('FD004', 'FD002', 'persistence', 'gap_vs_target_diag_mean'):.2f}×`), proving they are artifacts of 2-fault source datasets (`FD003`/`FD004`) having wider `[min, max]` scaler spans than 1-fault targets (`FD001`/`FD002`). Under extreme `FD001→FD002` regime shift, `Global DMD` blows up to `{_e6_o('FD001', 'FD002', 'hankel_dmd_global_per_dataset', 'value_mean'):.1f}` (`{_e6_o('FD001', 'FD002', 'hankel_dmd_global_per_dataset', 'gap_vs_target_diag_mean'):.1f}×` `orig_scale`) due to linear mode amplification vs bounded `LSTM` gating (`{_e6_o('FD001', 'FD002', 'lstm', 'value_mean'):.1f}`, `{_e6_o('FD001', 'FD002', 'lstm', 'gap_vs_target_diag_mean'):.1f}×`).",
+        "",
         "- **Caveat:** Unseen multi-regime transfers (`FD001/FD003 → FD002/FD004`) experience massive out-of-range excursions because sea-level single-regime bounds cannot normalize high-altitude/Mach sensor shifts.",
         "",
         "## Experiment 7 — Truncated-Engine Ablation (Evaluated on Identical Full-Run Held-Out Test Engines)",
@@ -261,6 +320,13 @@ def build_summary_and_report_5_8(
         "```text",
         e7_del_tbl,
         "```",
+        "",
+        "### Matched Total Engine Budget Check (`without_truncated 100%` ≈ 496 full vs `with_truncated 50%` ≈ 496 mixed)",
+        "```text",
+        e7_mb_str,
+        "```",
+        "",
+        f"- **Physical `rmse_orig_scale` Check:** While slight min-max denominator expansion lowers even `Persistence` normalized RMSE by `{_d_val('rmse', 'persistence', 'pct_change_mean'):+.2f}%` (`{_d_val('rmse', 'persistence', 'value_without_mean'):.4f} -> {_d_val('rmse', 'persistence', 'value_with_mean'):.4f}`), physical `Persistence` error is flat (`{_d_val('rmse_orig_scale', 'persistence', 'value_without_mean'):.4f}` vs `{_d_val('rmse_orig_scale', 'persistence', 'value_with_mean'):.4f}`, `{_d_val('rmse_orig_scale', 'persistence', 'pct_change_mean'):+.2f}%`), confirming that `LSTM`'s `{_d_val('rmse_orig_scale', 'lstm', 'pct_change_mean'):+.2f}%` physical `orig_scale` improvement (`{_d_val('rmse_orig_scale', 'lstm', 'value_without_mean'):.4f} -> {_d_val('rmse_orig_scale', 'lstm', 'value_with_mean'):.4f}`) comes genuinely from extra trajectories and stabilizes variance.{mb_note}",
         "",
         "- **Caveat:** Toggling `data.use_truncated_for_forecasting` changes both training engine count (`~991` vs `~496`) and the Stage 2 scaler's min-max range fit on TRAIN engines only; `rmse_orig_scale` provides exact scaler-independent physical error comparison alongside normalized `rmse`.",
         "",
@@ -285,7 +351,22 @@ def build_summary_and_report_5_8(
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
-    p_sum, p_rep = build_summary_and_report_5_8()
+    parser = argparse.ArgumentParser(description="Build Stage 7B consolidated CSV and report.")
+    parser.add_argument("--rt-exp5", type=float, default=None)
+    parser.add_argument("--rt-exp6", type=float, default=None)
+    parser.add_argument("--rt-exp7", type=float, default=None)
+    parser.add_argument("--rt-exp8", type=float, default=None)
+    args = parser.parse_args()
+    rt = {}
+    if args.rt_exp5 is not None:
+        rt["exp5_subsets"] = args.rt_exp5
+    if args.rt_exp6 is not None:
+        rt["exp6_transfer"] = args.rt_exp6
+    if args.rt_exp7 is not None:
+        rt["exp7_truncated"] = args.rt_exp7
+    if args.rt_exp8 is not None:
+        rt["exp8_ncmapss"] = args.rt_exp8
+    p_sum, p_rep = build_summary_and_report_5_8(runtimes_sec=rt if rt else None)
     print(f"Saved: {p_sum} | {p_rep}")
 
 

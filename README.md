@@ -1,6 +1,6 @@
 # Hankel-DMD vs LSTM for Multivariate Machine Degradation Forecasting
 
-Research scaffold and data/preprocessing pipeline (Stages 1, 1B, and 2) for comparing **Hankel Dynamic Mode Decomposition (Hankel-DMD)** against **LSTM** models on multivariate engine degradation trajectories from the **NASA C-MAPSS** turbofan engine simulation dataset (`FD001`–`FD004`).
+Research scaffold, preprocessing, baselines, Hankel-DMD, and LSTM pipeline (Stages 1–5) for comparing **Hankel Dynamic Mode Decomposition (Hankel-DMD)** against **LSTM** models on multivariate engine degradation trajectories from the **NASA C-MAPSS** turbofan engine simulation dataset (`FD001`–`FD004`).
 
 ## Project Structure
 
@@ -8,10 +8,13 @@ Research scaffold and data/preprocessing pipeline (Stages 1, 1B, and 2) for comp
 hankel-vs-lstm/
 ├── README.md
 ├── .gitignore
-├── pyproject.toml                       # Pinned dependencies (no torch/pydmd yet)
+├── pyproject.toml                       # Pinned dependencies (numpy..pydmd, torch==2.14.1+cu130)
 ├── configs/
-│   ├── base.yaml                        # Seeds, paths, FD001-FD004 config, regimes, windowing
-│   └── sensors_common.yaml              # Regime-normalized train-only common & union sensor sets
+│   ├── base.yaml                        # Seeds, paths, FD001-FD004 config, regimes, windowing, LSTM
+│   ├── sensors_common.yaml              # Regime-normalized train-only common & union sensor sets
+│   ├── hankel_dmd_best.yaml             # Tuned Stage 4 local & global Hankel-DMD configs
+│   └── lstm_best.yaml                   # Tuned Stage 5 LSTM vs reference summary & training params
+├── checkpoints/                         # PyTorch LSTM checkpoints (gitignored)
 ├── data/
 │   ├── raw/                             # Raw C-MAPSS archive & txt files (gitignored), SOURCE.md
 │   ├── processed/
@@ -30,7 +33,8 @@ hankel-vs-lstm/
 │   ├── 01_eda_fd001.ipynb               # Stage 1 FD001 train-only EDA & sensor selection
 │   └── 02_eda_expanded.ipynb            # Stage 1B FD001-FD004 EDA, regimes, & Tier B status
 ├── reports/
-│   └── figures/                         # Saved EDA diagnostic figures (PNG)
+│   └── figures/                         # Saved EDA, DMD, LSTM curves, and all-model plots (PNG)
+├── results/                             # Tracked CSV tuning, val, curve, and sanity tables
 ├── src/
 │   ├── __init__.py
 │   ├── data/
@@ -43,6 +47,22 @@ hankel-vs-lstm/
 │   │   ├── sensors.py                   # Cross-subset, cross-seed regime-normalized sensor selector
 │   │   ├── windows.py                   # Lazy float32 window store & chunked (X, Y, regime) slicer
 │   │   └── ncmapss.py                   # N-CMAPSS schema, X_v/theta guardrails, flight aggregator
+│   ├── models/
+│   │   ├── __init__.py
+│   │   ├── base.py                      # Abstract Forecaster contract
+│   │   ├── baselines.py                 # Persistence & OLS LinearTrend baselines
+│   │   ├── hankel_dmd.py                # Local & global Exact Hankel-DMD forecaster
+│   │   └── lstm.py                      # PyTorch LSTMForecaster & lazy window stream wrapper
+│   ├── eval/
+│   │   ├── __init__.py
+│   │   ├── metrics.py                   # Normalized & original-scale MAE/RMSE/MAPE
+│   │   ├── aggregation.py               # Engine-equal error accumulation & grouping
+│   │   ├── timing.py                    # Wall-clock timing, peak memory, param count
+│   │   ├── harness.py                   # Guarded run_evaluation harness
+│   │   ├── run_baselines.py             # Stage 3 baseline tuning & 5-seed evaluation
+│   │   ├── run_dmd.py                   # Stage 4 DMD tuning, ablation, & 5-seed evaluation
+│   │   ├── plot_dmd_diagrams.py         # Diagrammatic Stage 4 Hankel-DMD figures
+│   │   └── run_lstm.py                  # Stage 5 LSTM budget check, tuning, & 5-seed evaluation
 │   └── utils/
 │       ├── __init__.py
 │       ├── config.py                    # Relative-path YAML config resolver
@@ -51,17 +71,37 @@ hankel-vs-lstm/
     ├── test_loader.py                   # Stage 1 loader, validation, and hand-checked RUL tests
     ├── test_splits.py                   # Stage 1 split disjointness, coverage, determinism, nesting
     ├── test_unified.py                  # Stage 1B unified counts, truncated life, stratification, N-CMAPSS
-    └── test_stage2.py                   # Stage 2 regimes, scalers, inverse round-trip, lazy windows
+    ├── test_stage2.py                   # Stage 2 regimes, scalers, inverse round-trip, lazy windows
+    ├── test_stage3.py                   # Stage 3 metrics, baselines, engine-equal aggregation, test guard
+    ├── test_stage4.py                   # Stage 4 Hankel matrix, PyDMD agreement, isolation, stabilization
+    └── test_stage5.py                   # Stage 5 LSTM shape, determinism, early stopping, val isolation
 ```
 
 ## Environment Setup
 
-Stages 1–4 run on Python 3.11 inside `.venv` with pinned versions in `pyproject.toml` (`pydmd==2025.8.1` added for Stage 4 cross-checks; `torch` deferred until Stage 5).
+Stages 1–5 run on Python 3.11 inside `.venv` with pinned versions in `pyproject.toml` (`pydmd==2025.8.1` for Stage 4; `torch==2.14.1+cu130` for Stage 5 GPU/CPU).
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 ```
+
+## Reproducing Stage 5 LSTM
+
+```powershell
+# 1. Run 3-seed validation grid search (hidden {32,64,128} x lr {1e-3,3e-4} x dropout {0.0,0.2})
+.\.venv\Scripts\python.exe -m src.eval.run_lstm --mode tune
+
+# 2. Evaluate tuned LSTM across all 5 val seeds, save learning curves, sanity checks & plots
+.\.venv\Scripts\python.exe -m src.eval.run_lstm --mode eval
+
+# 3. Run complete test suite (Stages 1-5)
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+- **Architecture & Streaming (`src/models/lstm.py`):** Input `(N, 30, F_in)` -> 1-layer `LSTM(hidden_size)` -> `Dropout(dropout)` on final hidden state -> `Linear(hidden_size, max_horizon * F_out)` -> `(N, 20, F_out)`, trained with normalized MSE loss, Adam, gradient norm clipping (`1.0`), early stopping (`patience=6`, `min_delta=1e-5`) strictly on val loss, and best weights restored. Mini-batches stream lazily per epoch via `StreamedWindowIterable` (never mixing engines, never writing materialized arrays).
+- **Compute Budget (`stride_train=1`):** Probing `hidden_size=128` Epoch 1 on `NVIDIA GeForce RTX 5050 Laptop GPU` completed in **3.42s** (mean ~2.28s/epoch across final seeds) against the **600.0s** budget, so `stride_train=1` was preserved identically to Hankel-DMD Global.
+- **Determinism Notes:** `set_torch_seed()` sets `PYTHONHASHSEED`, `random`, `numpy`, `torch.manual_seed`, `torch.cuda.manual_seed_all`, `CUBLAS_WORKSPACE_CONFIG=:4096:8`, `cudnn.deterministic=True`, and `torch.use_deterministic_algorithms(True, warn_only=True)`. Same-seed CPU/GPU runs match within floating-point tolerance (`atol=1e-6`), while `warn_only=True` logs any CUDA kernel without deterministic guarantees if triggered.
 
 ## Reproducing Stage 4 Hankel-DMD
 

@@ -1,0 +1,52 @@
+tuning_criterion: mean_val_rmse_cum20_engine_equal
+tuning_seeds:
+- 0
+- 1
+- 2
+stride_train: 1
+epoch_budget_sec: 600.0
+budget_probe_epoch_sec: 3.4162490999951842
+best:
+  hidden_size: 128
+  learning_rate: 0.001
+  dropout: 0.2
+  is_reference: false
+  mean_val_rmse_cum20: 0.07431085302946623
+  std_val_rmse_cum20: 9.334166497678261e-05
+  mean_val_rmse_h1: 0.07345385646729206
+  mean_val_rmse_h20: 0.07585724336763619
+  n_trainable_params: 103664
+reference:
+  hidden_size: 64
+  learning_rate: 0.001
+  dropout: 0.2
+  mean_val_rmse_cum20: 0.07437365398889896
+  std_val_rmse_cum20: 0.00017698122983847303
+  mean_val_rmse_h1: 0.07347627781204454
+  mean_val_rmse_h20: 0.07600117465945626
+  n_trainable_params: 35568
+improved_over_reference: true
+improvement_vs_reference: 6.280095943272945e-05
+per_seed_winners:
+- seed: 0
+  hidden_size: 64
+  learning_rate: 0.001
+  dropout: 0.2
+  val_rmse_cum20: 0.07417122947331142
+- seed: 1
+  hidden_size: 128
+  learning_rate: 0.001
+  dropout: 0.2
+  val_rmse_cum20: 0.07421636376636984
+- seed: 2
+  hidden_size: 128
+  learning_rate: 0.001
+  dropout: 0.2
+  val_rmse_cum20: 0.07440300312605225
+training_params:
+  batch_size: 512
+  eval_batch_size: 2048
+  max_epochs: 40
+  patience: 6
+  grad_clip_norm: 1.0
+  min_delta: 1.0e-05

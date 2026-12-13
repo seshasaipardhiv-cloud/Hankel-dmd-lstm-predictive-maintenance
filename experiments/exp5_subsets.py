@@ -1,4 +1,4 @@
-"""Experiment 5: Operating conditions & fault modes (FD001-FD004) + regime normalization ablation."""
+"""Experiment 5 (Stage 7C): Operating conditions & fault modes + regime ablation on rmse_common."""
 
 from __future__ import annotations
 
@@ -20,28 +20,26 @@ if str(PROJECT_ROOT) not in sys.path:
 from experiments.common import (
     ALL_MODELS_ORDER,
     append_provenance,
-    fit_frozen_models,
     get_provenance,
     load_experiment_configs,
 )
 from experiments.domain_stores import DATASET_META, build_single_dataset_store
+from experiments.eval_common import (
+    compute_pooled_train_sensor_stds,
+    evaluate_with_common_metric,
+    load_or_fit_frozen_models,
+)
 from src.data.splits import load_split
 from src.data.unified import load_unified_cmapss
-from src.eval.harness import run_evaluation
+from src.data.windows import LazyWindowStore
 from src.utils.config import resolve_path
 
 LOGGER = logging.getLogger("hankel_vs_lstm")
 
 
-def _extract_eval_metrics(
-    s_df: pd.DataFrame,
-    horizons: tuple[int, ...] = (1, 5, 10, 20),
-    metrics: tuple[str, ...] = ("rmse", "rmse_cum", "rmse_orig_scale"),
-) -> list[dict[str, Any]]:
-    """Extract scalar mean-sensor metric records from run_evaluation summary output."""
+def _extract_metrics_rows(s_df: pd.DataFrame) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    sub = s_df[(s_df["sensor"] == "mean") & (s_df["horizon"].isin(horizons)) & (s_df["metric"].isin(metrics))]
-    for r in sub.itertuples(index=False):
+    for r in s_df.itertuples(index=False):
         rows.append(
             {
                 "horizon": int(r.horizon),
@@ -61,7 +59,7 @@ def plot_exp5(
     reg_sum: pd.DataFrame,
     out_path: Path,
 ) -> Path:
-    """Plot FD001-FD004 normalized h=20 RMSE and FD002/FD004 regime-ablation orig-scale comparison."""
+    """Plot cross-dataset rmse_common (h=20) and FD002/FD004 regime-ablation rmse_common."""
     plt.rcParams.update({
         "figure.dpi": 135,
         "axes.spines.top": False,
@@ -94,7 +92,7 @@ def plot_exp5(
             d = sub_sum[
                 (sub_sum["setting"] == setting)
                 & (sub_sum["model"] == m_key)
-                & (sub_sum["metric"] == "rmse")
+                & (sub_sum["metric"] == "rmse_common")
                 & (sub_sum["horizon"] == 20)
             ].set_index("dataset")
             ys = [float(d.loc[ds, "value_mean"]) for ds in datasets]
@@ -115,14 +113,13 @@ def plot_exp5(
 
     ax_ds.set_xticks(x)
     ax_ds.set_xticklabels(x_labels, fontweight="bold")
-    ax_ds.set_ylabel("Engine-equal Normalized RMSE (h=20)")
-    ax_ds.set_title("Exp 5a/b: Subsets & Unified vs Single-Dataset (± 1 SD)", fontweight="bold")
+    ax_ds.set_ylabel("Common-Scale RMSE (h=20, / unified train σ)")
+    ax_ds.set_title("Exp 5a/b: Subsets on Common Scale (rmse_common ± 1 SD)", fontweight="bold")
     _, y_max_ds = ax_ds.get_ylim()
     ax_ds.set_ylim(0.0, y_max_ds * 1.24)
     ax_ds.grid(axis="y", alpha=0.25)
     ax_ds.legend(frameon=False, fontsize=7.6, ncol=2, loc="upper left")
 
-    # Right panel: Regime ablation on FD002 & FD004 in common orig_scale units (h=20)
     models_reg = [m[0] for m in ALL_MODELS_ORDER]
     m_short = {
         "persistence": "Persist.",
@@ -143,7 +140,7 @@ def plot_exp5(
         sub_r = reg_sum[
             (reg_sum["dataset"] == ds_name)
             & (reg_sum["regime_mode"] == rmode)
-            & (reg_sum["metric"] == "rmse_orig_scale")
+            & (reg_sum["metric"] == "rmse_common")
             & (reg_sum["horizon"] == 20)
         ].set_index("model")
         ys = [float(sub_r.loc[m, "value_mean"]) for m in models_reg]
@@ -163,8 +160,8 @@ def plot_exp5(
 
     ax_reg.set_xticks(x_r)
     ax_reg.set_xticklabels([m_short[m] for m in models_reg], fontweight="bold")
-    ax_reg.set_ylabel("Original-Scale RMSE (h=20, physical units)")
-    ax_reg.set_title("Exp 5 Ablation: Regime-Aware vs Global Normalization", fontweight="bold")
+    ax_reg.set_ylabel("Common-Scale RMSE (h=20, / unified train σ)")
+    ax_reg.set_title("Exp 5 Ablation: Regime-Aware vs Global Normalization (rmse_common)", fontweight="bold")
     _, y_max_reg = ax_reg.get_ylim()
     ax_reg.set_ylim(0.0, y_max_reg * 1.24)
     ax_reg.grid(axis="y", alpha=0.25)
@@ -182,17 +179,18 @@ def run_exp5(
     output_dir: Path | None = None,
     figures_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Execute Experiment 5 (FD001-FD004 comparison + regime normalization ablation)."""
+    """Execute Stage 7C Experiment 5 with rmse_common + within-dataset normalized RMSE."""
     t0 = time.perf_counter()
-    root, base_cfg, dmd_cfg, lstm_cfg, exp_cfg = load_experiment_configs(exp_config_name="experiments_5_8.yaml")
-    git_commit, config_hash = get_provenance(root, exp_config_rel="configs/experiments_5_8.yaml")
+    root, base_cfg, dmd_cfg, lstm_cfg, exp_cfg = load_experiment_configs(exp_config_name="experiments_7c.yaml")
+    git_commit, config_hash = get_provenance(root, exp_config_rel="configs/experiments_7c.yaml")
 
-    src_results_dir = root / "results"
-    results_dir = output_dir if output_dir is not None else src_results_dir
+    results_dir = output_dir if output_dir is not None else (root / "results")
     fig_dir = figures_dir if figures_dir is not None else resolve_path(base_cfg, "figures_dir")
     results_dir.mkdir(parents=True, exist_ok=True)
     fig_dir.mkdir(parents=True, exist_ok=True)
-    ckpt_dir = resolve_path(base_cfg, "checkpoints_dir") / "exp5"
+    ckpt_root = resolve_path(base_cfg, "checkpoints_dir")
+    ckpt_exp5 = ckpt_root / "exp5"
+    ckpt_core = ckpt_root / "core_test"
 
     seeds = [int(exp_cfg["quick_seed"])] if quick else [int(s) for s in exp_cfg["full_seeds"]]
     e5_cfg = exp_cfg["experiment_5"]
@@ -201,85 +199,87 @@ def run_exp5(
     horizons = tuple(int(h) for h in e5_cfg["horizons"])
     model_names = tuple(str(m) for m in e5_cfg["models"])
 
-    # (a) Unified-trained models evaluated per dataset (strictly from saved Stage 6 CSV)
-    core_path = src_results_dir / "core_test_long.csv"
-    if not core_path.exists():
-        raise FileNotFoundError(f"Stage 6 results missing: {core_path}")
-    core_df = pd.read_csv(core_path)
-    splits_dir = resolve_path(base_cfg, "splits_dir")
-
-    unified_train_counts = {
-        s: int(load_split(splits_dir / f"cmapss_unified_split_seed{s}.json")["counts"]["train"])
-        for s in seeds
-    }
-
-    sub_rows: list[dict[str, Any]] = []
-    uni_sub = core_df[
-        (core_df["protocol"] == "unified")
-        & (core_df["cohort"] == "per_dataset")
-        & (core_df["sensor"] == "mean")
-        & (core_df["seed"].isin(seeds))
-        & (core_df["dataset"].isin(datasets))
-        & (core_df["horizon"].isin(horizons))
-        & (core_df["metric"].isin(["rmse", "rmse_cum", "rmse_orig_scale"]))
-    ]
-    for r in uni_sub.itertuples(index=False):
-        ds = str(r.dataset)
-        s = int(r.seed)
-        sub_rows.append(
-            {
-                "setting": "unified_trained",
-                "tuning_status": "frozen",
-                "dataset": ds,
-                "n_regimes": DATASET_META[ds]["n_regimes"],
-                "n_faults": DATASET_META[ds]["n_faults"],
-                "seed": s,
-                "model": str(r.model),
-                "horizon": int(r.horizon),
-                "metric": str(r.metric),
-                "value": float(r.value),
-                "n_train_engines": unified_train_counts[s],
-                "n_test_engines": int(r.n_engines),
-                "n_test_windows": int(r.n_windows),
-                "fit_time_sec": float(r.fit_time_sec),
-                "predict_time_per_1k_sec": float(r.predict_time_per_1k_sec),
-            }
-        )
-
-    # (b) Single-dataset trained & tested models (per-dataset Stage 1B splits) + FD002/FD004 regime ablation
     df = load_unified_cmapss()
+    splits_dir = resolve_path(base_cfg, "splits_dir")
+    sub_rows: list[dict[str, Any]] = []
     reg_rows: list[dict[str, Any]] = []
 
     for seed in seeds:
+        # (a) Unified-trained models (reuse Stage 6 unified LSTM checkpoints) evaluated per subset
+        u_store = LazyWindowStore(seed=seed, sensor_set="default", unified_df=df)
+        pooled_stds = compute_pooled_train_sensor_stds(
+            seed=seed, sensor_cols=u_store.sensor_cols, unified_df=df
+        )
+        n_tr_unified = len(load_split(splits_dir / f"cmapss_unified_split_seed{seed}.json")["train"])
+        u_models = load_or_fit_frozen_models(
+            store=u_store,
+            seed=seed,
+            base_cfg=base_cfg,
+            dmd_cfg=dmd_cfg,
+            lstm_cfg_best=lstm_cfg,
+            ckpt_dir=ckpt_core,
+            tag="unified",
+            model_names=model_names,
+            reuse_lstm_checkpoint=ckpt_core / f"unified_lstm_seed{seed}.pt",
+        )
         for ds in datasets:
-            store, _ = build_single_dataset_store(
-                dataset=ds,
-                seed=seed,
-                regime_mode="regime_aware",
-                unified_df=df,
+            for m_key, model in u_models.items():
+                s_df, _ = evaluate_with_common_metric(
+                    model=model,
+                    store=u_store,
+                    pooled_stds=pooled_stds,
+                    split="test",
+                    seed=seed,
+                    scope=ds,
+                    horizons=horizons,
+                    allow_test=True,
+                )
+                for rec in _extract_metrics_rows(s_df):
+                    sub_rows.append(
+                        {
+                            "setting": "unified_trained",
+                            "tuning_status": "frozen",
+                            "dataset": ds,
+                            "n_regimes": DATASET_META[ds]["n_regimes"],
+                            "n_faults": DATASET_META[ds]["n_faults"],
+                            "seed": seed,
+                            "model": m_key,
+                            "n_train_engines": n_tr_unified,
+                            "n_test_engines": rec["n_engines"],
+                            "n_test_windows": rec["n_windows"],
+                            **{k: rec[k] for k in ("horizon", "metric", "value", "fit_time_sec", "predict_time_per_1k_sec")},
+                        }
+                    )
+
+        # (b) Single-dataset trained models + regime-aware ablation on FD002/FD004
+        for ds in datasets:
+            store_sd, _ = build_single_dataset_store(
+                dataset=ds, seed=seed, regime_mode="regime_aware", unified_df=df
             )
-            n_tr_eng = len(store.split_dict["train"])
-            models = fit_frozen_models(
-                store=store,
+            n_tr_sd = len(store_sd.split_dict["train"])
+            models_sd = load_or_fit_frozen_models(
+                store=store_sd,
                 seed=seed,
                 base_cfg=base_cfg,
                 dmd_cfg=dmd_cfg,
                 lstm_cfg_best=lstm_cfg,
-                ckpt_dir=ckpt_dir,
+                ckpt_dir=ckpt_exp5,
                 tag=f"single_{ds}_regaware",
                 model_names=model_names,
+                reuse_lstm_checkpoint=ckpt_exp5 / f"single_{ds}_regaware_lstm_seed{seed}.pt",
             )
-            for m_key, model in models.items():
-                s_df, _ = run_evaluation(
+            for m_key, model in models_sd.items():
+                s_df, _ = evaluate_with_common_metric(
                     model=model,
+                    store=store_sd,
+                    pooled_stds=pooled_stds,
                     split="test",
                     seed=seed,
                     scope=ds,
+                    horizons=horizons,
                     allow_test=True,
-                    store=store,
-                    group_by=(),
                 )
-                for rec in _extract_eval_metrics(s_df, horizons=horizons):
+                for rec in _extract_metrics_rows(s_df):
                     sub_rows.append(
                         {
                             "setting": "single_dataset_trained",
@@ -289,7 +289,7 @@ def run_exp5(
                             "n_faults": DATASET_META[ds]["n_faults"],
                             "seed": seed,
                             "model": m_key,
-                            "n_train_engines": n_tr_eng,
+                            "n_train_engines": n_tr_sd,
                             "n_test_engines": rec["n_engines"],
                             "n_test_windows": rec["n_windows"],
                             **{k: rec[k] for k in ("horizon", "metric", "value", "fit_time_sec", "predict_time_per_1k_sec")},
@@ -303,43 +303,41 @@ def run_exp5(
                                 "n_scaler_regimes": DATASET_META[ds]["n_regimes"],
                                 "seed": seed,
                                 "model": m_key,
-                                "n_train_engines": n_tr_eng,
+                                "n_train_engines": n_tr_sd,
                                 "n_test_engines": rec["n_engines"],
                                 "n_test_windows": rec["n_windows"],
                                 **{k: rec[k] for k in ("horizon", "metric", "value", "fit_time_sec", "predict_time_per_1k_sec")},
                             }
                         )
 
-        # Global single-regime scaling ablation on multi-condition FD002 & FD004
         for ds in ablation_datasets:
-            store_glob, _ = build_single_dataset_store(
-                dataset=ds,
-                seed=seed,
-                regime_mode="global_single_regime",
-                unified_df=df,
+            store_g, _ = build_single_dataset_store(
+                dataset=ds, seed=seed, regime_mode="global_single_regime", unified_df=df
             )
-            n_tr_eng = len(store_glob.split_dict["train"])
-            models_glob = fit_frozen_models(
-                store=store_glob,
+            n_tr_g = len(store_g.split_dict["train"])
+            models_g = load_or_fit_frozen_models(
+                store=store_g,
                 seed=seed,
                 base_cfg=base_cfg,
                 dmd_cfg=dmd_cfg,
                 lstm_cfg_best=lstm_cfg,
-                ckpt_dir=ckpt_dir,
+                ckpt_dir=ckpt_exp5,
                 tag=f"single_{ds}_glob1",
                 model_names=model_names,
+                reuse_lstm_checkpoint=ckpt_exp5 / f"single_{ds}_glob1_lstm_seed{seed}.pt",
             )
-            for m_key, model in models_glob.items():
-                s_df, _ = run_evaluation(
+            for m_key, model in models_g.items():
+                s_df, _ = evaluate_with_common_metric(
                     model=model,
+                    store=store_g,
+                    pooled_stds=pooled_stds,
                     split="test",
                     seed=seed,
                     scope=ds,
+                    horizons=horizons,
                     allow_test=True,
-                    store=store_glob,
-                    group_by=(),
                 )
-                for rec in _extract_eval_metrics(s_df, horizons=horizons):
+                for rec in _extract_metrics_rows(s_df):
                     reg_rows.append(
                         {
                             "dataset": ds,
@@ -347,7 +345,7 @@ def run_exp5(
                             "n_scaler_regimes": 1,
                             "seed": seed,
                             "model": m_key,
-                            "n_train_engines": n_tr_eng,
+                            "n_train_engines": n_tr_g,
                             "n_test_engines": rec["n_engines"],
                             "n_test_windows": rec["n_windows"],
                             **{k: rec[k] for k in ("horizon", "metric", "value", "fit_time_sec", "predict_time_per_1k_sec")},
@@ -355,7 +353,6 @@ def run_exp5(
                     )
 
     sub_raw = pd.DataFrame(sub_rows)
-    # Compute per-seed relative degradation vs FD001 baseline
     fd1_ref = (
         sub_raw[sub_raw["dataset"] == "FD001"][["setting", "seed", "model", "horizon", "metric", "value"]]
         .rename(columns={"value": "fd001_value"})
@@ -417,7 +414,7 @@ def run_exp5(
 
     fig_path = plot_exp5(sub_sum, reg_sum, fig_dir / "exp5_subsets_and_regimes.png")
     elapsed = float(time.perf_counter() - t0)
-    LOGGER.info("Exp 5 finished in %.2fs -> %s", elapsed, p_sub_sum)
+    LOGGER.info("Exp 5 (Stage 7C) finished in %.2fs -> %s", elapsed, p_sub_sum)
     return {
         "subsets_raw_csv": p_sub_raw,
         "subsets_summary_csv": p_sub_sum,
@@ -430,7 +427,7 @@ def run_exp5(
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
-    parser = argparse.ArgumentParser(description="Run Stage 7B Experiment 5 (subsets & regime ablation).")
+    parser = argparse.ArgumentParser(description="Run Stage 7C Experiment 5.")
     parser.add_argument("--quick", action="store_true", help="Run 1 seed smoke run.")
     args = parser.parse_args()
     out = run_exp5(quick=args.quick)

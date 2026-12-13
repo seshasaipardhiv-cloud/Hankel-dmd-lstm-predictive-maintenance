@@ -460,3 +460,77 @@ def build_truncated_ablation_store(
     )
     store.regime_summary = reg_summary
     return store, eval_full_test_uids
+
+
+def build_exp7_shared_scaler_stores(
+    seed: int,
+    unified_df: pd.DataFrame | None = None,
+    config_path: str | Path | None = None,
+) -> tuple[CustomArrayWindowStore, CustomArrayWindowStore, list[str]]:
+    """Build (with_truncated, without_truncated) stores sharing ONE TRAIN-full-only scaler & KMeans."""
+    cfg = load_config(config_path)
+    splits_dir = resolve_path(cfg, "splits_dir")
+    base_split = load_split(splits_dir / f"cmapss_unified_split_seed{seed}.json")
+
+    df_all = unified_df if unified_df is not None else load_unified_cmapss(config_path)
+    full_uids = set(df_all[df_all["source"] == "train_full"]["engine_uid"].unique())
+    eval_full_test_uids = sorted([u for u in base_split["test"] if u in full_uids])
+
+    no_trunc_split: dict[str, Any] = {
+        "dataset": "CMAPSS_FULL_ONLY",
+        "seed": int(seed),
+        "train": [u for u in base_split["train"] if u in full_uids],
+        "val": [u for u in base_split["val"] if u in full_uids],
+        "test": eval_full_test_uids,
+        "train_subsets": {
+            k: [u for u in v if u in full_uids]
+            for k, v in base_split["train_subsets"].items()
+        },
+    }
+    with_split: dict[str, Any] = {
+        "dataset": "CMAPSS_WITH_TRUNC_SHARED_SCALER",
+        "seed": int(seed),
+        "train": list(base_split["train"]),
+        "val": list(base_split["val"]),
+        "test": eval_full_test_uids,
+        "train_subsets": {k: list(v) for k, v in base_split["train_subsets"].items()},
+    }
+
+    # Fit BOTH regimes and min-max scaler strictly on TRAIN full-run engines ONLY
+    n_regimes = int(cfg["regimes"]["n_regimes"])
+    n_init = int(cfg["regimes"].get("n_init", 20))
+    eps = float(cfg["scaling"]["eps"])
+    df_reg, _ = fit_and_assign_regimes(
+        df=df_all,
+        train_uids=no_trunc_split["train"],
+        seed=seed,
+        n_regimes=n_regimes,
+        n_init=n_init,
+        verify_structure=True,
+    )
+    shared_scaler = fit_regime_minmax_scaler(
+        df_with_regimes=df_reg,
+        train_uids=no_trunc_split["train"],
+        seed=seed,
+        n_regimes=n_regimes,
+        eps=eps,
+    )
+
+    store_with = CustomArrayWindowStore(
+        df_with_regimes=df_reg,
+        split_dict=with_split,
+        scaler_params=shared_scaler,
+        seed=seed,
+        sensor_set="default",
+        config_path=config_path,
+    )
+    store_without = CustomArrayWindowStore(
+        df_with_regimes=df_reg,
+        split_dict=no_trunc_split,
+        scaler_params=shared_scaler,
+        seed=seed,
+        sensor_set="default",
+        config_path=config_path,
+    )
+    return store_with, store_without, eval_full_test_uids
+

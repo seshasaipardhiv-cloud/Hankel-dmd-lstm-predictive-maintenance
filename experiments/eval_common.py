@@ -29,16 +29,17 @@ def compute_pooled_train_sensor_stds(
     sensor_cols: Sequence[str],
     unified_df: pd.DataFrame | None = None,
     config_path: str | Path | None = None,
+    split_dict: dict[str, Any] | None = None,
 ) -> dict[str, float]:
     """Compute per-sensor pooled std over ALL unified TRAIN-split engines in original units.
 
-    Uses only engines belonging to ``cmapss_unified_split_seed{seed}.json['train']``
-    (never validation or test engines).
+    Uses only engines belonging to ``split_dict['train']`` (never validation or test engines).
     """
     cfg = load_config(config_path)
-    splits_dir = resolve_path(cfg, "splits_dir")
-    split = load_split(splits_dir / f"cmapss_unified_split_seed{int(seed)}.json")
-    train_uids = set(split["train"])
+    if split_dict is None:
+        splits_dir = resolve_path(cfg, "splits_dir")
+        split_dict = load_split(splits_dir / f"cmapss_unified_split_seed{int(seed)}.json")
+    train_uids = set(split_dict["train"])
 
     df = unified_df if unified_df is not None else load_unified_cmapss(config_path)
     sub = df[df["observed"] & df["engine_uid"].isin(train_uids)]
@@ -70,6 +71,7 @@ def load_or_fit_frozen_models(
     ),
     reuse_lstm_checkpoint: Path | None = None,
     train_uid_filter: set[str] | None = None,
+    train_input_noise_sigma: float = 0.0,
 ) -> dict[str, Any]:
     """Fit frozen non-LSTM models and either load existing frozen LSTM checkpoint or fit fresh."""
     non_lstm = tuple(m for m in model_names if m != "lstm")
@@ -87,6 +89,7 @@ def load_or_fit_frozen_models(
         tag=tag,
         model_names=fit_names,
         train_uid_filter=train_uid_filter,
+        train_input_noise_sigma=train_input_noise_sigma,
     )
 
     if can_load_lstm:

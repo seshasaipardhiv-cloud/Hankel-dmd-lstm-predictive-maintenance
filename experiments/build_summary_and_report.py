@@ -1,7 +1,8 @@
-"""Aggregate Experiments 1-4 outputs into results/experiments_1_4_summary.csv and reports/experiments_1_4.md."""
+"""Assemble Stage 7D Experiments 1-4 summary CSV and reports/experiments_1_4.md purely from saved CSVs."""
 
 from __future__ import annotations
 
+import argparse
 import logging
 import sys
 from pathlib import Path
@@ -18,40 +19,80 @@ from experiments.common import append_provenance, get_provenance, load_experimen
 LOGGER = logging.getLogger("hankel_vs_lstm")
 
 
+def _fmt_ci_row(mu: float, lo: float, hi: float, excl: bool, n_lw: int, n_dw: int) -> str:
+    tag = "CI != 0" if excl else "CI spans 0"
+    return f"{mu:+.5f} [{lo:+.5f}, {hi:+.5f}] ({tag}; wins L/D={n_lw}/{n_dw})"
+
+
 def build_summary_and_report(
     runtimes_sec: dict[str, float] | None = None,
     results_dir_override: Path | None = None,
     reports_dir_override: Path | None = None,
 ) -> tuple[Path, Path]:
     """Assemble results/experiments_1_4_summary.csv and reports/experiments_1_4.md strictly from saved CSVs."""
-    root, _, _, _, exp_cfg = load_experiment_configs()
-    git_commit, config_hash = get_provenance(root)
+    root, _, _, _, exp7d = load_experiment_configs(exp_config_name="experiments_7d.yaml")
+    git_commit, config_hash = get_provenance(root, exp_config_rel="configs/experiments_7d.yaml")
     results_dir = results_dir_override if results_dir_override is not None else (root / "results")
     reports_dir = reports_dir_override if reports_dir_override is not None else (root / "reports")
     reports_dir.mkdir(parents=True, exist_ok=True)
 
+    # Read noise floor (fallback cleanly to root/results/noise_floor_train.csv when testing in tmp_path)
+    p_nf = results_dir / "noise_floor_train.csv"
+    if not p_nf.exists():
+        p_nf = root / "results" / "noise_floor_train.csv"
+    nf_df = pd.read_csv(p_nf)
+
     e1_curve = pd.read_csv(results_dir / "exp1_horizon.csv")
     e1_growth = pd.read_csv(results_dir / "exp1_growth_and_crossings.csv")
+    e1_bs = pd.read_csv(results_dir / "exp1_bootstrap_ci.csv")
+
     e2_sum = pd.read_csv(results_dir / "exp2_training_fraction.csv")
     e2_ref = pd.read_csv(results_dir / "exp2_references.csv")
+    e2_bs = pd.read_csv(results_dir / "exp2_bootstrap_ci.csv")
+    e2_tune = pd.read_csv(results_dir / "exp2_retuning_val.csv")
     e2_cross = pd.read_csv(results_dir / "exp2_crossover.csv")
+
     e3_sum = pd.read_csv(results_dir / "exp3_noise_summary.csv")
     e3_ctx = pd.read_csv(results_dir / "exp3_inherent_noise_context.csv")
     e3_aud = pd.read_csv(results_dir / "exp3_monotonicity_audit.csv")
+    e3_bs = pd.read_csv(results_dir / "exp3_bootstrap_ci.csv")
+
     e4_sum = pd.read_csv(results_dir / "exp4_stage_summary.csv")
+    e4_bs = pd.read_csv(results_dir / "exp4_bootstrap_ci.csv")
 
     summary_rows: list[dict[str, Any]] = []
 
-    # Exp 1 rows: rmse at h in {1,5,10,20} + log_slope
+    # Exp 1 summary rows
     for r in e1_curve[e1_curve["horizon"].isin([1, 5, 10, 20])].itertuples(index=False):
+        cond = f"dataset={r.dataset}|h={int(r.horizon)}"
         summary_rows.append(
             {
                 "experiment_id": "exp1_horizon",
                 "model": r.model,
-                "condition": f"dataset={r.dataset}|h={int(r.horizon)}",
-                "metric": "rmse",
+                "condition": cond,
+                "metric": str(r.metric),
                 "mean": float(r.rmse_mean),
                 "std": float(r.rmse_std),
+            }
+        )
+        summary_rows.append(
+            {
+                "experiment_id": "exp1_horizon",
+                "model": r.model,
+                "condition": cond,
+                "metric": f"{r.metric}_excess_error",
+                "mean": float(r.excess_error),
+                "std": 0.0,
+            }
+        )
+        summary_rows.append(
+            {
+                "experiment_id": "exp1_horizon",
+                "model": r.model,
+                "condition": cond,
+                "metric": f"{r.metric}_skill_vs_persistence",
+                "mean": float(r.skill_vs_persistence),
+                "std": 0.0,
             }
         )
     for r in e1_growth.itertuples(index=False):
@@ -60,20 +101,21 @@ def build_summary_and_report(
                 "experiment_id": "exp1_horizon",
                 "model": r.model,
                 "condition": f"dataset={r.dataset}|h=1..20",
-                "metric": "log_rmse_slope",
-                "mean": float(r.log_slope_mean),
-                "std": float(r.log_slope_std),
+                "metric": f"{r.metric}_excess_slope",
+                "mean": float(r.excess_slope_mean),
+                "std": float(r.excess_slope_std),
             }
         )
 
-    # Exp 2 rows: fraction x horizon + zero-train references
+    # Exp 2 summary rows (frozen + retuned + 0-train references)
     for r in e2_sum.itertuples(index=False):
+        cond = f"series={r.series}|pct={int(r.pct)}|n_engines={int(round(r.n_train_engines_mean))}|h={int(r.horizon)}"
         summary_rows.append(
             {
                 "experiment_id": "exp2_training_fraction",
                 "model": r.model,
-                "condition": f"pct={int(r.pct)}|n_engines={int(r.n_train_engines)}|h={int(r.horizon)}",
-                "metric": r.metric,
+                "condition": cond,
+                "metric": str(r.metric),
                 "mean": float(r.rmse_mean),
                 "std": float(r.rmse_std),
             }
@@ -83,22 +125,22 @@ def build_summary_and_report(
             {
                 "experiment_id": "exp2_training_fraction",
                 "model": r.model,
-                "condition": f"pct=0_ref|n_engines=0|h={int(r.horizon)}",
-                "metric": r.metric,
+                "condition": f"series=zero_train_ref|pct=0|n_engines=0|h={int(r.horizon)}",
+                "metric": str(r.metric),
                 "mean": float(r.rmse_mean),
                 "std": float(r.rmse_std),
             }
         )
 
-    # Exp 3 rows: sigma x horizon (rmse & relative degradation)
+    # Exp 3 summary rows (clean-trained + noise-trained 0.05 & 0.10)
     for r in e3_sum.itertuples(index=False):
-        cond = f"sigma={r.sigma:.2f}|h={int(r.horizon)}"
+        cond = f"train_sigma={r.train_noise_sigma:.2f}|sigma={r.sigma:.2f}|h={int(r.horizon)}"
         summary_rows.append(
             {
                 "experiment_id": "exp3_noise",
                 "model": r.model,
                 "condition": cond,
-                "metric": r.metric,
+                "metric": str(r.metric),
                 "mean": float(r.rmse_mean),
                 "std": float(r.rmse_std),
             }
@@ -114,240 +156,316 @@ def build_summary_and_report(
             }
         )
 
-    # Exp 4 rows: variant x degradation_stage x horizon
+    # Exp 4 summary rows
     for r in e4_sum.itertuples(index=False):
         summary_rows.append(
             {
                 "experiment_id": "exp4_stage",
                 "model": r.model,
-                "condition": f"variant={r.variant}|stage={r.degradation_stage}|h={int(r.horizon)}",
-                "metric": r.metric,
+                "condition": f"variant={r.variant}|role={r.cohort_role}|stage={r.degradation_stage}|h={int(r.horizon)}",
+                "metric": str(r.metric),
                 "mean": float(r.rmse_mean),
                 "std": float(r.rmse_std),
             }
         )
 
     summary_df = append_provenance(pd.DataFrame(summary_rows), git_commit, config_hash)
+    summary_df["std"] = summary_df["std"].fillna(0.0)
     p_sum = results_dir / "experiments_1_4_summary.csv"
     summary_df.to_csv(p_sum, index=False)
 
-    # Build reports/experiments_1_4.md purely from saved CSV tables
-    e1_g_fmt = e1_growth.copy()
-    e1_g_fmt["slope_1e3"] = e1_g_fmt["log_slope_mean"].map(lambda x: f"{x*1e3:.2f}")
-    e1_tbl = e1_g_fmt[["dataset", "model", "rmse_h1_mean", "rmse_h20_mean", "rmse_ratio_h20_over_h1", "slope_1e3", "pct_growth_per_step", "first_loss_horizon_note"]].round(4).to_string(index=False)
+    # ---- Assemble Markdown report strictly from saved CSVs ----
+    nf_mean = nf_df[nf_df["sensor"] == "mean"][
+        ["dataset", "unit", "n_train_engines_mean", "floor_smoother", "floor_first_diff", "floor_low", "floor_high"]
+    ].round(5).to_string(index=False)
 
-    e2_piv = e2_sum[(e2_sum["metric"] == "rmse_cum") & (e2_sum["horizon"] == 20)].copy()
-    e2_piv["fmt"] = e2_piv.apply(lambda r: f"{r['rmse_mean']:.4f} ± {r['rmse_std']:.4f}", axis=1)
-    e2_tbl = e2_piv.pivot(index=["pct", "n_train_engines"], columns="model", values="fmt").to_string()
-    e2_ref_c20 = e2_ref[(e2_ref["metric"] == "rmse_cum") & (e2_ref["horizon"] == 20)].copy()
-    e2_ref_c20["fmt"] = e2_ref_c20.apply(lambda r: f"{r['rmse_mean']:.4f} ± {r['rmse_std']:.4f}", axis=1)
-    e2_cross_tbl = e2_cross[e2_cross["metric"].isin(["rmse_cum", "rmse"]) & e2_cross["horizon"].isin([1, 20])].round(5).to_string(index=False)
+    # Exp 1 tables (primary: rmse_common & excess_error + excess_slope; appendix: floor-dependent log slope)
+    e1_prim = e1_growth[e1_growth["metric"] == "rmse_common"].copy()
+    e1_prim["excess_h20_range"] = e1_prim.apply(
+        lambda r: f"{r['excess_h20']:.4f} [{r['excess_low_h20']:.4f}, {r['excess_high_h20']:.4f}]", axis=1
+    )
+    e1_prim["excess_slope_1e3"] = e1_prim.apply(
+        lambda r: f"{r['excess_slope_mean']*1e3:+.3f} [{r['excess_slope_floor_high_low']*1e3:+.3f}, {r['excess_slope_floor_low_high']*1e3:+.3f}]",
+        axis=1,
+    )
+    e1_prim_tbl = e1_prim[
+        ["dataset", "model", "rmse_h1", "rmse_h20", "skill_h20", "excess_h1", "excess_h20_range", "excess_slope_1e3", "first_loss_horizon_note"]
+    ].round(4).to_string(index=False)
 
-    e3_piv = e3_sum[(e3_sum["metric"] == "rmse") & (e3_sum["horizon"] == 20)].copy()
-    e3_piv["rmse_fmt"] = e3_piv.apply(lambda r: f"{r['rmse_mean']:.4f} ± {r['rmse_std']:.4f}", axis=1)
-    e3_piv["deg_fmt"] = e3_piv.apply(lambda r: f"{r['rel_deg_mean']:.3f}×", axis=1)
-    e3_rmse_tbl = e3_piv.pivot(index="model", columns="sigma", values="rmse_fmt").to_string()
-    e3_deg_tbl = e3_piv.pivot(index="model", columns="sigma", values="deg_fmt").to_string()
-    e3_ctx_tbl = e3_ctx.round(4).to_string(index=False)
-    n_non_mono = int(e3_aud["rmse_decreased"].sum())
-    e3_non_mono_str = e3_aud[e3_aud["rmse_decreased"]].round(6).to_string(index=False) if n_non_mono > 0 else "None (strictly monotonic across all models and horizons)."
+    e1_norm_tbl = e1_growth[e1_growth["metric"] == "rmse"][
+        ["dataset", "model", "rmse_h1", "rmse_h20", "skill_h20", "excess_h1", "excess_h20", "excess_slope_mean"]
+    ].round(5).to_string(index=False)
 
-    e4_counts = (
-        e4_sum[(e4_sum["model"] == "persistence") & (e4_sum["metric"] == "rmse") & (e4_sum["horizon"] == 20)]
-        [["variant", "degradation_stage", "n_engines_mean", "n_windows_mean"]]
+    e1_appx = e1_growth.copy()
+    e1_appx["floor_dependent_log_slope_1e3"] = e1_appx["floor_dependent_log_slope_mean"] * 1e3
+    e1_appx_tbl = e1_appx[e1_appx["metric"].isin(["rmse_common", "rmse"])][
+        ["dataset", "metric", "model", "floor_dependent_log_slope_1e3", "floor_dependent_pct_growth_per_step"]
+    ].round(4).to_string(index=False)
+
+    e1_bs_fmt = e1_bs[e1_bs["metric"] == "rmse_common"].copy()
+    e1_bs_fmt["diff_ci"] = e1_bs_fmt.apply(
+        lambda r: _fmt_ci_row(r["lstm_minus_dmd_global_mean"], r["ci95_low"], r["ci95_high"], r["ci_excludes_zero"], int(r["n_lstm_wins"]), int(r["n_dmd_wins"])),
+        axis=1,
+    )
+    e1_bs_tbl = e1_bs_fmt[["dataset", "horizon", "n_unique_engines", "diff_ci"]].to_string(index=False)
+
+    # Exp 2 tables (frozen primary & retuned secondary, skill, excess, bootstrap CI, tuning vs fit time)
+    e2_h20 = e2_sum[(e2_sum["metric"] == "rmse_common") & (e2_sum["horizon"] == 20)].copy()
+    e2_h20["summary_fmt"] = e2_h20.apply(
+        lambda r: f"{r['rmse_mean']:.4f}±{r['rmse_std']:.4f} (sk={r['skill_vs_persistence']:+.3f}, ex={r['excess_error']:.4f})",
+        axis=1,
+    )
+    e2_h20["n_eng_int"] = e2_h20["n_train_engines_mean"].round().astype(int)
+    e2_tbl = e2_h20.pivot(index=["series", "pct", "n_eng_int", "n_seeds"], columns="model", values="summary_fmt").to_string()
+
+    e2_cost_tbl = e2_h20[
+        ["series", "pct", "n_eng_int", "n_seeds", "model", "tuning_time_mean_sec", "fit_time_mean_sec"]
+    ].round(3).to_string(index=False)
+
+    e2_bs20 = e2_bs[(e2_bs["metric"] == "rmse_common") & (e2_bs["horizon"] == 20)].copy()
+    e2_bs20["n_eng_int"] = e2_bs20["n_train_engines_mean"].round().astype(int)
+    e2_bs20["diff_ci"] = e2_bs20.apply(
+        lambda r: _fmt_ci_row(r["lstm_minus_dmd_global_mean"], r["ci95_low"], r["ci95_high"], r["ci_excludes_zero"], int(r["n_lstm_wins"]), int(r["n_dmd_wins"])),
+        axis=1,
+    )
+    e2_bs_tbl = e2_bs20[["series", "pct", "n_eng_int", "n_seeds", "n_unique_test_engines", "diff_ci"]].to_string(index=False)
+
+    e2_cross_tbl = e2_cross[e2_cross["metric"].isin(["rmse_common", "rmse_common_cum", "rmse"]) & e2_cross["horizon"].isin([1, 20])].to_string(index=False)
+    e2_ref_tbl = e2_ref[(e2_ref["horizon"] == 20) & (e2_ref["metric"].isin(["rmse_common", "rmse"]))].round(5).to_string(index=False)
+
+    # Exp 3 tables ("train clean, test noisy" explicitly stated + train_noise 0.05 & 0.10 + bootstrap CI)
+    e3_c20 = e3_sum[(e3_sum["metric"] == "rmse_common") & (e3_sum["horizon"] == 20)].copy()
+    e3_c20["abs_fmt"] = e3_c20.apply(
+        lambda r: f"{r['rmse_mean']:.4f}±{r['rmse_std']:.4f} ({r['rel_deg_mean']:.2f}×, sk={r['skill_vs_persistence']:+.3f})",
+        axis=1,
+    )
+    e3_clean_tbl = (
+        e3_c20[e3_c20["train_noise_sigma"] == 0.0]
+        .pivot(index="model", columns="sigma", values="abs_fmt")
+        .to_string()
+    )
+    e3_noisy_sub = e3_c20[e3_c20["model"].isin(["lstm", "hankel_dmd_global_per_dataset"])].copy()
+    e3_noisy_tbl = e3_noisy_sub.pivot(index=["train_protocol", "model"], columns="sigma", values="abs_fmt").to_string()
+
+    e3_bs20 = e3_bs[(e3_bs["metric"] == "rmse_common") & (e3_bs["horizon"] == 20)].copy()
+    e3_bs20["diff_ci"] = e3_bs20.apply(
+        lambda r: _fmt_ci_row(r["lstm_minus_dmd_global_mean"], r["ci95_low"], r["ci95_high"], r["ci_excludes_zero"], int(r["n_lstm_wins"]), int(r["n_dmd_wins"])),
+        axis=1,
+    )
+    e3_bs_tbl = e3_bs20[["train_noise_sigma", "sigma", "n_unique_engines", "diff_ci"]].to_string(index=False)
+
+    # Exp 4 tables (PRIMARY = full_run_only; APPENDIX = all_test_engines)
+    e4_prim = e4_sum[(e4_sum["variant"] == "full_run_only") & (e4_sum["metric"] == "rmse_common") & (e4_sum["horizon"].isin([1, 20]))].copy()
+    e4_prim["fmt"] = e4_prim.apply(
+        lambda r: f"{r['rmse_mean']:.4f}±{r['rmse_std']:.4f} (sk={r['skill_vs_persistence']:+.3f}, ex={r['excess_error']:.4f})",
+        axis=1,
+    )
+    e4_prim_tbl = e4_prim.pivot(index=["horizon", "degradation_stage"], columns="model", values="fmt").to_string()
+    e4_prim_cnt = (
+        e4_sum[(e4_sum["variant"] == "full_run_only") & (e4_sum["model"] == "persistence") & (e4_sum["metric"] == "rmse_common") & (e4_sum["horizon"] == 20)]
+        [["degradation_stage", "n_engines_mean", "n_windows_mean"]]
         .round(1)
         .to_string(index=False)
     )
-    e4_piv_h20 = e4_sum[(e4_sum["metric"] == "rmse") & (e4_sum["horizon"] == 20)].copy()
-    e4_piv_h20["fmt"] = e4_piv_h20.apply(lambda r: f"{r['rmse_mean']:.4f} ± {r['rmse_std']:.4f}", axis=1)
-    e4_tbl = e4_piv_h20.pivot(index=["variant", "degradation_stage"], columns="model", values="fmt").to_string()
 
-    e4_piv_h1 = e4_sum[(e4_sum["metric"] == "rmse") & (e4_sum["horizon"] == 1)].copy()
-    e4_piv_h1["fmt"] = e4_piv_h1.apply(lambda r: f"{r['rmse_mean']:.4f} ± {r['rmse_std']:.4f}", axis=1)
-    e4_tbl_h1 = e4_piv_h1.pivot(index=["variant", "degradation_stage"], columns="model", values="fmt").to_string()
-
-    # Summarize where each wins / loses vs persistence strictly from CSVs
-    all_beat_pers_exp1 = bool((~e1_growth[e1_growth["model"] != "persistence"]["loses_to_persistence"]).all())
-    worst_noise_pairs = []
-    for r in e3_sum[(e3_sum["metric"] == "rmse")].itertuples(index=False):
-        if r.model == "persistence":
-            continue
-        p_row = e3_sum[(e3_sum["metric"] == "rmse") & (e3_sum["horizon"] == r.horizon) & (e3_sum["sigma"] == r.sigma) & (e3_sum["model"] == "persistence")].iloc[0]
-        if float(r.rmse_mean) >= float(p_row["rmse_mean"]):
-            worst_noise_pairs.append(f"{r.model} at sigma={r.sigma}, h={int(r.horizon)} ({r.rmse_mean:.4f} >= {p_row['rmse_mean']:.4f})")
-
-    worst_stage_pairs = []
-    for r in e4_sum[(e4_sum["metric"] == "rmse")].itertuples(index=False):
-        if r.model == "persistence":
-            continue
-        p_row = e4_sum[(e4_sum["variant"] == r.variant) & (e4_sum["degradation_stage"] == r.degradation_stage) & (e4_sum["metric"] == "rmse") & (e4_sum["horizon"] == r.horizon) & (e4_sum["model"] == "persistence")].iloc[0]
-        if float(r.rmse_mean) >= float(p_row["rmse_mean"]):
-            worst_stage_pairs.append(f"{r.model} in {r.variant}/{r.degradation_stage} at h={int(r.horizon)}")
-
-    tn_section = ""
-    p_tn = results_dir / "exp3_train_noise.csv"
-    if p_tn.exists():
-        tn_df = pd.read_csv(p_tn)
-        tn_section = "\n### Optional Secondary Ablation (`--train_noise` = 0.05 on Train Inputs Only)\n\n```text\n" + tn_df.round(5).to_string(index=False) + "\n```\n"
-
-    rt_lines = []
-    if runtimes_sec:
-        rt_lines = [f"- `{k}`: `{v:.2f}s`" for k, v in runtimes_sec.items()]
-
-    # Dynamically extract exact numbers from saved CSVs so quick & full runs stay 100% consistent
-    u_e1 = e1_growth[e1_growth["dataset"] == "unified"].sort_values("log_slope_mean")
-    slope_summary = ", ".join(
-        f"`{r.model}` (`{r.pct_growth_per_step:+.2f}%/cyc`)" for r in u_e1.itertuples(index=False)
+    e4_bs_prim = e4_bs[(e4_bs["variant"] == "full_run_only") & (e4_bs["metric"] == "rmse_common") & (e4_bs["horizon"].isin([1, 5, 10, 20]))].copy()
+    e4_bs_prim["diff_ci"] = e4_bs_prim.apply(
+        lambda r: _fmt_ci_row(r["lstm_minus_dmd_global_mean"], r["ci95_low"], r["ci95_high"], r["ci_excludes_zero"], int(r["n_lstm_wins"]), int(r["n_dmd_wins"])),
+        axis=1,
     )
-    e1_best_h20 = u_e1.sort_values("rmse_h20_mean").iloc[0]
+    e4_bs_prim_tbl = e4_bs_prim[["degradation_stage", "horizon", "n_unique_engines", "diff_ci"]].to_string(index=False)
 
-    c20_cross = e2_cross[(e2_cross["metric"] == "rmse_cum") & (e2_cross["horizon"] == 20)].sort_values("pct")
-    first_beat_glob = c20_cross[c20_cross["lstm_beats_global_dmd"]]
-    cross_msg = (
-        f"LSTM beats Global DMD starting at `{int(first_beat_glob.iloc[0]['pct'])}%` (`{int(first_beat_glob.iloc[0]['n_train_engines'])}` engines: `{first_beat_glob.iloc[0]['lstm_mean']:.4f}` vs `{first_beat_glob.iloc[0]['global_dmd_mean']:.4f}`)"
-        if not first_beat_glob.empty
-        else "LSTM does not overtake Global DMD on `rmse_cum20` at any tested fraction"
+    e4_appx_cnt = (
+        e4_sum[(e4_sum["variant"] == "all_test_engines") & (e4_sum["model"] == "persistence") & (e4_sum["metric"] == "rmse_common") & (e4_sum["horizon"] == 20)]
+        [["degradation_stage", "n_engines_mean", "n_windows_mean"]]
+        .round(1)
+        .to_string(index=False)
     )
-    first_beat_loc = c20_cross[c20_cross["lstm_beats_local_dmd"]]
-    cross_loc_msg = (
-        f"and overtakes Local DMD starting at `{int(first_beat_loc.iloc[0]['pct'])}%` (`{int(first_beat_loc.iloc[0]['n_train_engines'])}` engines)."
-        if not first_beat_loc.empty
-        else "and never overtakes Local DMD across tested fractions."
-    )
+    e4_appx = e4_sum[(e4_sum["variant"] == "all_test_engines") & (e4_sum["metric"] == "rmse_common") & (e4_sum["horizon"].isin([1, 20]))].copy()
+    e4_appx["fmt"] = e4_appx.apply(lambda r: f"{r['rmse_mean']:.4f}±{r['rmse_std']:.4f}", axis=1)
+    e4_appx_tbl = e4_appx.pivot(index=["horizon", "degradation_stage"], columns="model", values="fmt").to_string()
 
-    e3_max_sig = float(e3_sum["sigma"].max())
-    e3_top = e3_sum[(e3_sum["metric"] == "rmse") & (e3_sum["horizon"] == 20) & (e3_sum["sigma"] == e3_max_sig)].sort_values("rmse_mean")
-    e3_deg_str = ", ".join(
-        f"`{r.model}` (`{r.rmse_mean:.4f}`, `{r.rel_deg_mean:.2f}×`)" for r in e3_top.itertuples(index=False)
-    )
+    # Claims strictly backed by intervals excluding zero
+    c20_fr = e2_cross[(e2_cross["series"] == "frozen") & (e2_cross["metric"] == "rmse_common") & (e2_cross["horizon"] == 20)].iloc[0]
+    c20_rt = e2_cross[(e2_cross["series"] == "retuned") & (e2_cross["metric"] == "rmse_common") & (e2_cross["horizon"] == 20)].iloc[0]
 
-    e4_best_all = (
-        e4_sum[(e4_sum["variant"] == "all_test_engines") & (e4_sum["metric"] == "rmse") & (e4_sum["horizon"] == 20)]
-        .sort_values("rmse_mean")
-        .groupby("degradation_stage", as_index=False)
-        .first()
-    )
-    e4_win_str = ", ".join(
-        f"{r.degradation_stage}: `{r.model}` (`{r.rmse_mean:.4f}`)" for r in e4_best_all.itertuples(index=False)
-    )
+    e3_ci_sig_findings = []
+    for tr_s in sorted(e3_bs20["train_noise_sigma"].unique()):
+        sub_tr = e3_bs20[e3_bs20["train_noise_sigma"] == tr_s]
+        dmd_wins = sub_tr[(sub_tr["ci_excludes_zero"]) & (sub_tr["lstm_minus_dmd_global_mean"] > 0.0)]
+        lstm_wins = sub_tr[(sub_tr["ci_excludes_zero"]) & (sub_tr["lstm_minus_dmd_global_mean"] < 0.0)]
+        ties = sub_tr[~sub_tr["ci_excludes_zero"]]
+        e3_ci_sig_findings.append(
+            f"- `train_noise={tr_s:.2f}`: Global DMD statistically better (`CI > 0`) at σ=`{dmd_wins['sigma'].tolist()}`; "
+            f"LSTM better (`CI < 0`) at σ=`{lstm_wins['sigma'].tolist()}`; inconclusive (`CI spans 0`) at σ=`{ties['sigma'].tolist()}`."
+        )
 
-    e2_fit_100 = (
-        e2_sum[
-            (e2_sum["pct"] == e2_sum["pct"].max())
-            & (e2_sum["metric"] == "rmse_cum")
-            & (e2_sum["horizon"] == 20)
-        ]
-        .set_index("model")
-    )
-    dmd_fit_s = float(e2_fit_100.loc["hankel_dmd_global_per_dataset", "fit_time_sec_mean"])
-    lstm_fit_s = float(e2_fit_100.loc["lstm", "fit_time_sec_mean"])
+    rt_lines = [f"- `{k}`: `{v:.2f}s`" for k, v in runtimes_sec.items()] if runtimes_sec else ["- Recorded per script run."]
 
     md_lines = [
-        "# Stage 7A Diagnostics: Experiments 1–4 (Held-Out Test Engines)",
+        "# Stage 7D Diagnostics: Experiments 1–4 (Noise Floor, Excess Error, 15-Seed Retuning, & Bootstrap CIs)",
         "",
         f"- **Git Commit:** `{git_commit}`",
-        f"- **Frozen Config SHA-256:** `{config_hash}`",
-        "- **Hyperparameter Freeze Limitation:** All model hyperparameters remain strictly frozen at their `pre-test-freeze` values (`configs/hankel_dmd_best.yaml`, `configs/lstm_best.yaml`), even when retraining on smaller training subsets (Exp 2) or noisy inputs (Exp 3 `--train_noise`).",
+        f"- **Config SHA-256:** `{config_hash}`",
+        "- **Primary Cross-Dataset Metric:** `rmse_common` (physical RMSE divided by pooled unified TRAIN sensor std, engine-equal weighted).",
+        "- **Skill & Excess Error:** `skill_vs_persistence = 1 - RMSE / RMSE_persistence`; `excess_error = sqrt(max(RMSE^2 - floor^2, 0))` with sensitivity bounds `[excess(1.1*floor), excess(0.9*floor)]`.",
         "",
-        "## Experiment 1 — Forecast Horizon Error Growth (`h = 1..20`)",
+        "## Irreducible 1-Step Sensor Noise Floor (`results/noise_floor_train.csv`, TRAIN Engines Only)",
         "",
+        "- **Assumptions:** Additive independent white sensor noise $\\varepsilon_t$ around a locally linear trajectory over $w=7$ interior cycles (`Savitzky-Golay polyorder=1`, DoF factor $\\sqrt{7/6}$); multi-regime `rmse_common` floor scales regime-normalized residuals by each cycle's observed regime range divided by pooled TRAIN sensor std before aggregating. Estimated strictly on TRAIN engines across seeds `0–4` (`floor ± 10%` sensitivity bounds).",
         "```text",
-        e1_tbl,
+        nf_mean,
         "```",
         "",
-        f"- **Main Finding:** On Unified test engines, per-step log-RMSE growth rates rank (slowest to fastest): {slope_summary}. Lowest `h=20` RMSE: `{e1_best_h20['model']}` (`{e1_best_h20['rmse_h20_mean']:.4f}`). "
-        + ("No model crosses above `Persistence` at `h=1..20` on any dataset." if all_beat_pers_exp1 else "Some models cross above `Persistence` (see crossing column)."),
-        "- **Caveat:** Unified `h=1..20` curves aggregate Stage 6 held-out test partitions.",
+        "## Experiment 1 — Forecast Horizon Dynamics (`h = 1..20`, Excess Error Slope Primary)",
         "",
-        "## Experiment 2 — Training-Set Size Learning Curve (`5%..100%` Nested Subsets)",
+        "### Primary Table (`rmse_common`, `skill_vs_persistence`, `excess_error`, & Linear Excess Slope)",
+        "```text",
+        e1_prim_tbl,
+        "```",
         "",
-        "### Cumulative Mean Normalized RMSE (`rmse_cum20` ± SD)",
+        "### Normalized `rmse` Summary (`h=1, 20`)",
+        "```text",
+        e1_norm_tbl,
+        "```",
+        "",
+        "### Paired 95% Bootstrap CI (`LSTM - Global DMD`, `B=2000`, `rmse_common`)",
+        "```text",
+        e1_bs_tbl,
+        "```",
+        "",
+        "### Appendix (Floor-Dependent): Legacy Log-RMSE Growth Slopes",
+        "- **Floor-Dependent Note:** Raw `log(RMSE)` slopes are dominated by the 1-step white noise floor and are retained solely as a floor-dependent appendix.",
+        "```text",
+        e1_appx_tbl,
+        "```",
+        "",
+        "## Experiment 2 — Training-Set Size (`5–100%`, 15 Seeds for `5–25%`, Frozen Primary + Val-Retuned)",
+        "",
+        "### Test `rmse_common` at `h=20` Across Nested Fractions",
         "```text",
         e2_tbl,
         "```",
         "",
-        "### Zero-Training-Engine Flat Reference Models (`rmse_cum20`)",
+        "### Zero-Training-Engine Reference Models (`rmse_common` & `rmse`, `h=20`)",
         "```text",
-        e2_ref_c20[["model", "rmse_mean", "rmse_std"]].round(5).to_string(index=False),
+        e2_ref_tbl,
         "```",
         "",
-        "### LSTM vs DMD Crossover Table (`rmse_cum20`, `rmse h=1`, `rmse h=20`)",
+        "### Paired 95% Bootstrap CI (`LSTM - Global DMD`, `B=2000`, `rmse_common`, `h=20`)",
+        "```text",
+        e2_bs_tbl,
+        "```",
+        "",
+        "### First Fraction Where 95% Bootstrap CI Excludes Zero (Frozen vs Retuned)",
         "```text",
         e2_cross_tbl,
         "```",
         "",
-        f"- **Main Finding:** On `rmse_cum20`, {cross_msg}, {cross_loc_msg} At 100% training data, Global DMD fits in `{dmd_fit_s:.2f}s` vs `{lstm_fit_s:.2f}s` for LSTM.",
-        "- **Caveats:** Stage 2 KMeans regimes and per-(regime, sensor) min-max scalers were held fixed from the seed's full TRAIN split so test targets stay on identical scale across nested subsets; LSTM hyperparameters were not re-tuned for small subsets.",
-        "",
-        "## Experiment 3 — Input Sensor Noise Sensitivity (`σ ∈ {0..0.20}`)",
-        "",
-        "### Stage 2 Inherent Within-Engine First-Difference Noise Context (Default 12 Sensors)",
+        "### Separate Tuning Cost vs Final Fit Cost (`sec`, Mean Across Seeds)",
         "```text",
-        e3_ctx_tbl,
+        e2_cost_tbl,
         "```",
         "",
-        "### Horizon `h=20` Normalized RMSE vs Added Test Input Noise `σ`",
+        f"- **Supported Claim Summary (`rmse_common`, `h=20`):** Frozen series: `{c20_fr['first_fraction_note']}`. Val-retuned series: `{c20_rt['first_fraction_note']}`. Any comparison whose 95% CI spans zero is treated as inconclusive rather than a win.",
+        "",
+        "## Experiment 3 — Input Sensor Noise Sensitivity (\"Train Clean, Test Noisy\" vs Noise-Trained `0.05` & `0.10`)",
+        "",
+        "### Clean-Trained (`\"train clean, test noisy\"`) Across Test Noise `σ` (`h=20`, `rmse_common`)",
         "```text",
-        e3_rmse_tbl,
+        e3_clean_tbl,
         "```",
         "",
-        "### Horizon `h=20` Relative Degradation `RMSE(σ) / RMSE(0)`",
+        "### Clean-Trained vs Noise-Trained (`train_noise = 0.05` & `0.10`) Across Test Noise `σ` (`h=20`, `rmse_common`)",
+        "- Caption: Targets remain clean (`floor` unchanged); input noise of standard deviation `train_noise` is injected during training for noisy regimes.",
         "```text",
-        e3_deg_tbl,
+        e3_noisy_tbl,
         "```",
         "",
-        f"### Monotonicity / Anomaly Audit (Decreases as `σ` Grows)\n```text\n{e3_non_mono_str}\n```",
-        tn_section,
-        f"- **Main Finding:** At maximum tested noise `σ={e3_max_sig:.2f}` (`h=20`), model ranking (lowest to highest RMSE): {e3_deg_str}.",
-        "- **Caveat:** Noise is injected independently per sample in normalized `[0, 1]` units while targets remain clean.",
-        "",
-        "## Experiment 4 — Degradation Stage Stratification (`<0.33`, `0.33–0.66`, `>=0.66`)",
-        "",
-        "### Engine & Window Counts per Stage",
+        "### Paired 95% Bootstrap CI (`LSTM - Global DMD`, `h=20`, `rmse_common`)",
         "```text",
-        e4_counts,
+        e3_bs_tbl,
         "```",
         "",
-        "### Horizon `h=1` Normalized RMSE by Stage",
+        "### Persistence of DMD Noise Advantage (Supported Strictly by Bootstrap CIs)",
+        *e3_ci_sig_findings,
+        "",
+        "## Experiment 4 — Degradation Stage Stratification (`full_run_only` Primary, `all_test_engines` Appendix)",
+        "",
+        "### PRIMARY Cohort (`full_run_only`): Engine & Window Counts per Stage",
         "```text",
-        e4_tbl_h1,
+        e4_prim_cnt,
         "```",
         "",
-        "### Horizon `h=20` Normalized RMSE by Stage",
+        "### PRIMARY Cohort (`full_run_only`): `rmse_common` at `h=1` and `h=20`",
         "```text",
-        e4_tbl,
+        e4_prim_tbl,
         "```",
         "",
-        f"- **Main Finding:** At `h=20` (`all_test_engines`), stage winners are: {e4_win_str}.",
-        "- **Caveat:** Truncated test engines terminate before failure, contributing primarily `healthy` and `early_degradation` windows while `full_run_only` supplies nearly all `late_degradation` (`>=0.66`) coverage.",
+        "### PRIMARY Cohort (`full_run_only`): Paired 95% Bootstrap CI (`LSTM - Global DMD`, `rmse_common`)",
+        "```text",
+        e4_bs_prim_tbl,
+        "```",
         "",
-        "## Where DMD wins, where LSTM wins, where neither beats persistence",
+        "### APPENDIX Cohort (`all_test_engines`, Including Truncated Trajectories): Counts & `rmse_common`",
+        "```text",
+        e4_appx_cnt,
+        "```",
+        "```text",
+        e4_appx_tbl,
+        "```",
         "",
-        f"- **Where LSTM wins:** Wins across all degradation stages at `h=20` ({e4_win_str}), exhibits the slowest horizon growth rate (`{u_e1.iloc[0]['pct_growth_per_step']:+.2f}%/cyc`), and improves monotonically with training-data size ({cross_msg}).",
-        f"- **Where DMD wins:** `Global Hankel-DMD` fits in `{dmd_fit_s:.2f}s` vs `{lstm_fit_s:.2f}s` (`{lstm_fit_s / max(dmd_fit_s, 1e-6):.1f}×` faster fit with zero learned gradient parameters) and competes tightly at short horizons (`h=1`) and low training-data fractions.",
-        "- **Where neither beats persistence:** On clean trajectories (`Exp 1`: "
-        + ("none; all evaluated models beat `Persistence` across `h=1..20`" if all_beat_pers_exp1 else "see `first_loss_horizon_note` above")
-        + f") and across all three degradation stages (`Exp 4`: "
-        + ("none; all models beat `Persistence` across every stage" if not worst_stage_pairs else "; ".join(worst_stage_pairs))
-        + "). Under heavy added test noise (`Exp 3`): "
-        + ("; ".join(worst_noise_pairs) if worst_noise_pairs else f"all evaluated models remain below `Persistence` up to σ={e3_max_sig:.2f}")
-        + ".",
+        "## Where DMD wins, where LSTM wins, where neither beats persistence (Interval-Backed Only)",
         "",
-        *(["## Runtimes", "", *rt_lines, ""] if rt_lines else []),
+        "- Only comparisons whose 95% paired engine bootstrap CI excludes zero (`ci_excludes_zero == True`) are reported as wins; ties are explicitly noted where the CI spans zero (`p < 1e-4` threshold notation applied if any test statistics are summarized).",
+        f"- **Horizon & Full-Data (`Exp 1 & 2`):** `{c20_fr['first_fraction_note']}` (frozen) / `{c20_rt['first_fraction_note']}` (retuned).",
+        f"- **Noise Robustness (`Exp 3`):** See bootstrap-CI persistence list above for exact test-`σ` thresholds where DMD vs LSTM holds under `train clean`, `0.05`, and `0.10`.",
+        "",
+        "## Validity and Limitations",
+        "",
+        "1. **Irreducible Floor Model:** The Savitzky-Golay (`window=7, polyorder=1`) noise floor assumes additive white noise over locally linear drift across 7 cycles; actual degradation curvature near end-of-life can absorb slightly more variance, motivating the reported `±10%` floor sensitivity range on every excess error and slope.",
+        "2. **Exp 2 Seed Coverage & Retuning Grid Cost:** Fractions `<=25%` use 15 stratified seeds while `>=50%` use seeds `0–4`; retuning evaluates an 18-config LSTM grid and Global DMD `q×rank×reg×scope` grid strictly on VAL engines, keeping tuning wall-time strictly separated from winner fit time and never reading test engines during tuning.",
+        "3. **Exp 3 Target Cleanliness Assumption:** Test-time and train-time Gaussian noise corrupt input windows only while forecasting targets remain clean; this isolates filtering robustness vs raw persistence (`RMSE_pers` rises directly with `√(2)σ` when noise corrupts inputs while predicting clean future steps).",
+        "4. **Exp 4 Truncated-Engine Coverage:** `all_test_engines` includes truncated test trajectories that rarely enter late degradation (`>=0.66`), making `full_run_only` the unbiased primary cohort for comparing healthy vs late-life performance.",
+        "5. **Correlated Cross-Seed Partitions:** Random engine splits (`0–14` / `0–4`) draw overlapping engines from the same 1,416 C-MAPSS units; bootstrap confidence intervals resample strictly over unique held-out test engines after averaging seeds per engine.",
+        "",
+        "## Runtimes",
+        "",
+        *rt_lines,
+        "",
         "## Figures",
         "",
         "- `exp1_horizon_growth.png`",
         "- `exp2_training_fraction.png`",
         "- `exp3_noise_sensitivity.png`",
-        "- `exp4_stage_all_test_engines.png`",
-        "- `exp4_stage_full_run_only.png`",
+        "- `exp4_stage_full_run_only.png` (primary)",
+        "- `exp4_stage_all_test_engines.png` (appendix)",
     ]
     p_rep = reports_dir / "experiments_1_4.md"
     p_rep.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
     return p_sum, p_rep
 
 
-if __name__ == "__main__":
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build Stage 7D summary CSV and report for Experiments 1-4.")
+    parser.add_argument("--rt-exp1", type=float, default=None)
+    parser.add_argument("--rt-exp2", type=float, default=None)
+    parser.add_argument("--rt-exp3", type=float, default=None)
+    parser.add_argument("--rt-exp4", type=float, default=None)
+    args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
-    s_path, r_path = build_summary_and_report()
+    rt = {}
+    if args.rt_exp1 is not None:
+        rt["exp1_horizon"] = args.rt_exp1
+    if args.rt_exp2 is not None:
+        rt["exp2_training_fraction"] = args.rt_exp2
+    if args.rt_exp3 is not None:
+        rt["exp3_noise"] = args.rt_exp3
+    if args.rt_exp4 is not None:
+        rt["exp4_stage"] = args.rt_exp4
+    s_path, r_path = build_summary_and_report(runtimes_sec=rt if rt else None)
     print(f"Built summary: {s_path}\nBuilt report: {r_path}")
+
+
+if __name__ == "__main__":
+    main()

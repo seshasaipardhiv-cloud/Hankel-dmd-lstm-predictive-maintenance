@@ -117,8 +117,7 @@ def plot_exp6_variant_heatmaps(
             ]
         ):
             ax = axes[row_idx, col_idx]
-            cmap_obj = plt.get_cmap(cmap_name).copy()
-            cmap_obj.set_bad(color="#d9dde3")
+            cmap_obj = plt.get_cmap(cmap_name).with_extremes(bad="#d9dde3")
             masked_mat = np.ma.masked_invalid(mat)
             norm = LogNorm(vmin=vmin, vmax=vmax)
             im = ax.imshow(masked_mat, cmap=cmap_obj, norm=norm, aspect="auto")

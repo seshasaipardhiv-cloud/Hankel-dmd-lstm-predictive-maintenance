@@ -135,8 +135,10 @@ def plot_exp1(curve_df: pd.DataFrame, growth_df: pd.DataFrame, out_path: Path) -
     ax_log.set_xlabel("Forecast horizon h (cycles)")
     ax_log.set_ylabel("ln(Engine-equal RMSE)")
     ax_log.set_xticks([1, 5, 10, 15, 20])
+    ymin_log, ymax_log = ax_log.get_ylim()
+    ax_log.set_ylim(ymin_log, ymax_log + 0.18)
     ax_log.grid(alpha=0.25)
-    ax_log.legend(frameon=False, fontsize=8.4, loc="upper left")
+    ax_log.legend(frameon=False, fontsize=8.0, ncol=2, loc="upper left")
 
     datasets = ["unified", "FD001", "FD002", "FD003", "FD004"]
     x = np.arange(len(datasets))
@@ -154,6 +156,8 @@ def plot_exp1(curve_df: pd.DataFrame, growth_df: pd.DataFrame, out_path: Path) -
     ax_slope.set_xticklabels(["Unified", "FD001", "FD002", "FD003", "FD004"], fontweight="bold")
     ax_slope.set_ylabel("Log-RMSE growth slope (× 10⁻³ / cycle)")
     ax_slope.set_title("Horizon Error Growth Rate Across Subsets (± 1 SD)", fontweight="bold")
+    _, sy_max = ax_slope.get_ylim()
+    ax_slope.set_ylim(0.0, max(sy_max * 1.32, 13.5))
     ax_slope.grid(axis="y", alpha=0.25)
     ax_slope.legend(frameon=False, fontsize=8.0, ncol=2, loc="upper right")
 

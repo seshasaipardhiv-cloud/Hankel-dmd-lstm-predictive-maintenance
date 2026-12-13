@@ -198,12 +198,12 @@ def plot_exp4_variant(
         ax.set_ylabel("Engine-equal RMSE (norm)")
         ax.set_title(f"Horizon h={h_val}", fontweight="bold")
         ax.grid(axis="y", alpha=0.25)
-        if ax_idx == 0:
-            ax.legend(frameon=False, fontsize=8.0, ncol=2, loc="upper left")
 
+    handles, labels = axes[0].get_legend_handles_labels()
     v_title = "All Held-Out Test Engines" if variant == "all_test_engines" else "Full Run-to-Failure Test Engines Only"
     fig.suptitle(f"Exp 4: Degradation Stage Breakdown — {v_title} (± 1 SD)", y=0.99, fontsize=12.5, fontweight="bold")
-    fig.tight_layout(rect=[0, 0, 1, 0.94])
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.945), ncol=5, frameon=False, fontsize=8.2)
+    fig.tight_layout(rect=[0, 0, 1, 0.89])
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=150)
     plt.close(fig)

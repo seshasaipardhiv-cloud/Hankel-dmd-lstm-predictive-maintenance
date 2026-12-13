@@ -135,3 +135,33 @@ paths:
   splits_dir: data/splits
   reports_dir: reports
   figures_dir: reports/figures
+  checkpoints_dir: checkpoints
+
+lstm:
+  reference:
+    hidden_size: 64
+    dropout: 0.2
+    learning_rate: 0.001
+  tuning_seeds:
+  - 0
+  - 1
+  - 2
+  grid:
+    hidden_size:
+    - 32
+    - 64
+    - 128
+    learning_rate:
+    - 0.001
+    - 0.0003
+    dropout:
+    - 0.0
+    - 0.2
+  batch_size: 512
+  eval_batch_size: 2048
+  max_epochs: 40
+  patience: 6
+  grad_clip_norm: 1.0
+  min_delta: 1.0e-05
+  epoch_budget_sec: 600.0
+

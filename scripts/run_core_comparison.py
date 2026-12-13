@@ -40,7 +40,7 @@ from src.eval.timing import track_timing_and_memory
 from src.models.baselines import LinearTrendForecaster, PersistenceForecaster
 from src.models.hankel_dmd import HankelDMDForecaster
 from src.models.lstm import LSTMForecaster, StreamedWindowIterable
-from src.utils.config import load_config, resolve_path
+from src.utils.config import get_project_root, load_config, resolve_path
 
 LOGGER = logging.getLogger("hankel_vs_lstm")
 

@@ -179,18 +179,40 @@ def build_summary_and_report(
         ["dataset", "unit", "n_train_engines_mean", "floor_smoother", "floor_first_diff", "floor_low", "floor_high"]
     ].round(5).to_string(index=False)
 
-    # Exp 1 tables (primary: rmse_common & excess_error + excess_slope; appendix: floor-dependent log slope)
+    # Headline Exp 1 table (rmse_common + skill_vs_persistence + first loss vs persistence)
     e1_prim = e1_growth[e1_growth["metric"] == "rmse_common"].copy()
-    e1_prim["excess_h20_range"] = e1_prim.apply(
-        lambda r: f"{r['excess_h20']:.4f} [{r['excess_low_h20']:.4f}, {r['excess_high_h20']:.4f}]", axis=1
+    e1_prim["rmse_h1_fmt"] = e1_prim.apply(
+        lambda r: f"{r['rmse_h1']:.4f}±{r['rmse_h1_std']:.4f}" if "rmse_h1_std" in e1_prim.columns else f"{r['rmse_h1']:.4f}",
+        axis=1,
     )
-    e1_prim["excess_slope_1e3"] = e1_prim.apply(
-        lambda r: f"{r['excess_slope_mean']*1e3:+.3f} [{r['excess_slope_floor_high_low']*1e3:+.3f}, {r['excess_slope_floor_low_high']*1e3:+.3f}]",
+    e1_prim["rmse_h20_fmt"] = e1_prim.apply(
+        lambda r: f"{r['rmse_h20']:.4f}±{r['rmse_h20_std']:.4f}" if "rmse_h20_std" in e1_prim.columns else f"{r['rmse_h20']:.4f}",
         axis=1,
     )
     e1_prim_tbl = e1_prim[
-        ["dataset", "model", "rmse_h1", "rmse_h20", "skill_h20", "excess_h1", "excess_h20_range", "excess_slope_1e3", "first_loss_horizon_note"]
+        ["dataset", "model", "rmse_h1_fmt", "rmse_h20_fmt", "skill_h1", "skill_h20", "first_loss_horizon_note"]
     ].round(4).to_string(index=False)
+
+    # Appendix A1: Excess error (with +/-10% floor sensitivity bounds) & corrected excess slope
+    e1_ex = e1_growth[e1_growth["metric"] == "rmse_common"].copy()
+    e1_ex["excess_h1_range"] = e1_ex.apply(
+        lambda r: (
+            f"{r['excess_h1']:.4f} [{r['excess_low_h1']:.4f}, {r['excess_high_h1']:.4f}]"
+            if "excess_low_h1" in e1_ex.columns
+            else f"{r['excess_h1']:.4f}"
+        ),
+        axis=1,
+    )
+    e1_ex["excess_h20_range"] = e1_ex.apply(
+        lambda r: f"{r['excess_h20']:.4f} [{r['excess_low_h20']:.4f}, {r['excess_high_h20']:.4f}]", axis=1
+    )
+    e1_ex["excess_slope_1e3"] = e1_ex.apply(
+        lambda r: f"{r['excess_slope_mean']*1e3:+.3f} [{r['excess_slope_floor_high_low']*1e3:+.3f}, {r['excess_slope_floor_low_high']*1e3:+.3f}]",
+        axis=1,
+    )
+    e1_ex_tbl = e1_ex[
+        ["dataset", "model", "floor", "excess_h1_range", "excess_h20_range", "excess_slope_1e3"]
+    ].round(5).to_string(index=False)
 
     e1_norm_tbl = e1_growth[e1_growth["metric"] == "rmse"][
         ["dataset", "model", "rmse_h1", "rmse_h20", "skill_h20", "excess_h1", "excess_h20", "excess_slope_mean"]
@@ -209,14 +231,21 @@ def build_summary_and_report(
     )
     e1_bs_tbl = e1_bs_fmt[["dataset", "horizon", "n_unique_engines", "diff_ci"]].to_string(index=False)
 
-    # Exp 2 tables (frozen primary & retuned secondary, skill, excess, bootstrap CI, tuning vs fit time)
+    # Headline Exp 2 tables (rmse_common + skill_vs_persistence + bootstrap CI; excess error moved to Appendix)
     e2_h20 = e2_sum[(e2_sum["metric"] == "rmse_common") & (e2_sum["horizon"] == 20)].copy()
     e2_h20["summary_fmt"] = e2_h20.apply(
-        lambda r: f"{r['rmse_mean']:.4f}±{r['rmse_std']:.4f} (sk={r['skill_vs_persistence']:+.3f}, ex={r['excess_error']:.4f})",
+        lambda r: f"{r['rmse_mean']:.4f}±{r['rmse_std']:.4f} (sk={r['skill_vs_persistence']:+.3f})",
         axis=1,
     )
     e2_h20["n_eng_int"] = e2_h20["n_train_engines_mean"].round().astype(int)
     e2_tbl = e2_h20.pivot(index=["series", "pct", "n_eng_int", "n_seeds"], columns="model", values="summary_fmt").to_string()
+
+    e2_ex_h20 = e2_h20.copy()
+    e2_ex_h20["excess_range"] = e2_ex_h20.apply(
+        lambda r: f"{r['excess_error']:.4f} [{r['excess_low']:.4f}, {r['excess_high']:.4f}]",
+        axis=1,
+    )
+    e2_ex_tbl = e2_ex_h20.pivot(index=["series", "pct", "n_eng_int"], columns="model", values="excess_range").to_string()
 
     e2_cost_tbl = e2_h20[
         ["series", "pct", "n_eng_int", "n_seeds", "model", "tuning_time_mean_sec", "fit_time_mean_sec"]
@@ -254,13 +283,88 @@ def build_summary_and_report(
     )
     e3_bs_tbl = e3_bs20[["train_noise_sigma", "sigma", "n_unique_engines", "diff_ci"]].to_string(index=False)
 
-    # Exp 4 tables (PRIMARY = full_run_only; APPENDIX = all_test_engines)
+    # Exp 4 headline tables (PRIMARY = full_run_only; rmse_common + skill; excess moved to Appendix A)
     e4_prim = e4_sum[(e4_sum["variant"] == "full_run_only") & (e4_sum["metric"] == "rmse_common") & (e4_sum["horizon"].isin([1, 20]))].copy()
     e4_prim["fmt"] = e4_prim.apply(
-        lambda r: f"{r['rmse_mean']:.4f}±{r['rmse_std']:.4f} (sk={r['skill_vs_persistence']:+.3f}, ex={r['excess_error']:.4f})",
+        lambda r: f"{r['rmse_mean']:.4f}±{r['rmse_std']:.4f} (sk={r['skill_vs_persistence']:+.3f})",
         axis=1,
     )
     e4_prim_tbl = e4_prim.pivot(index=["horizon", "degradation_stage"], columns="model", values="fmt").to_string()
+
+    e4_ex = e4_prim.copy()
+    e4_ex["ex_range"] = e4_ex.apply(
+        lambda r: f"{r['excess_error']:.4f} [{r['excess_low']:.4f}, {r['excess_high']:.4f}]",
+        axis=1,
+    )
+    e4_ex_tbl = e4_ex.pivot(index=["horizon", "degradation_stage"], columns="model", values="ex_range").to_string()
+
+    # Addendum #6 full compute cost table across models (Stage 4-6 saved CSVs)
+    p_core = results_dir / "core_test_summary.csv"
+    if not p_core.exists():
+        p_core = root / "results" / "core_test_summary.csv"
+    p_ltune = results_dir / "lstm_tuning_val.csv"
+    if not p_ltune.exists():
+        p_ltune = root / "results" / "lstm_tuning_val.csv"
+    p_dtune = results_dir / "dmd_tuning_val.csv"
+    if not p_dtune.exists():
+        p_dtune = root / "results" / "dmd_tuning_val.csv"
+
+    cost_lines_tbl = "Cost CSVs not found in current results dir."
+    if p_core.exists():
+        core_df = pd.read_csv(p_core)
+        core_cost = (
+            core_df[
+                (core_df["cohort"] == "all")
+                & (core_df["horizon"] == 20)
+                & (core_df["metric"] == "rmse")
+                & (core_df["sensor"] == "mean")
+            ][["model", "n_trainable_params", "fit_time_sec_mean", "predict_time_per_1k_sec_mean"]]
+            .copy()
+        )
+        lstm_tune_total = float(pd.read_csv(p_ltune)["fit_time_sec"].sum()) if p_ltune.exists() else float("nan")
+        n_dmd_loc = int((pd.read_csv(p_dtune)["mode"] == "local").sum()) if p_dtune.exists() else 0
+        n_dmd_glo = int((pd.read_csv(p_dtune)["mode"] == "global").sum()) if p_dtune.exists() else 0
+        e2_dmd_rt_rows = e2_h20[(e2_h20["series"] == "retuned") & (e2_h20["model"] == "hankel_dmd_global")]
+        e2_dmd_rt_sec = (
+            float(e2_dmd_rt_rows.sort_values("pct").iloc[-1]["tuning_time_mean_sec"])
+            if not e2_dmd_rt_rows.empty
+            else float("nan")
+        )
+        cost_rows = []
+        for r in core_cost.itertuples(index=False):
+            m = str(r.model)
+            if m == "lstm":
+                dev = "CUDA (RTX 5050 Laptop GPU)"
+                t_cost = f"{lstm_tune_total:.2f}s (36 grid runs)"
+                tot_s = f"{lstm_tune_total + float(r.fit_time_sec_mean):.2f}s (grid+1 fit)"
+            elif m == "hankel_dmd_global_per_dataset":
+                dev = "CPU (NumPy)"
+                t_cost = f"N/A in Stage 4 CSV ({n_dmd_glo} val configs; Exp2 retune={e2_dmd_rt_sec:.2f}s/seed)"
+                tot_s = f"fit={float(r.fit_time_sec_mean):.3f}s (+val grid)"
+            elif m == "hankel_dmd_local":
+                dev = "CPU (NumPy)"
+                t_cost = f"N/A in Stage 4 CSV ({n_dmd_loc} val configs)"
+                tot_s = "fit=0.000s (+val grid)"
+            elif m == "linear_trend":
+                dev = "CPU (NumPy)"
+                t_cost = "k grid (30 val sweeps, 0 fit)"
+                tot_s = "fit=0.000s"
+            else:
+                dev = "CPU (NumPy)"
+                t_cost = "0.00s (none)"
+                tot_s = "0.000s"
+            cost_rows.append(
+                {
+                    "model": m,
+                    "device": dev,
+                    "n_params": int(r.n_trainable_params),
+                    "tuning_cost": t_cost,
+                    "fit_time_1seed_sec": round(float(r.fit_time_sec_mean), 4),
+                    "predict_ms_per_1k": round(float(r.predict_time_per_1k_sec_mean) * 1000.0, 2),
+                    "total_cost_summary": tot_s,
+                }
+            )
+        cost_lines_tbl = pd.DataFrame(cost_rows).to_string(index=False)
     e4_prim_cnt = (
         e4_sum[(e4_sum["variant"] == "full_run_only") & (e4_sum["model"] == "persistence") & (e4_sum["metric"] == "rmse_common") & (e4_sum["horizon"] == 20)]
         [["degradation_stage", "n_engines_mean", "n_windows_mean"]]
@@ -307,26 +411,13 @@ def build_summary_and_report(
         "",
         f"- **Git Commit:** `{git_commit}`",
         f"- **Config SHA-256:** `{config_hash}`",
-        "- **Primary Cross-Dataset Metric:** `rmse_common` (physical RMSE divided by pooled unified TRAIN sensor std, engine-equal weighted).",
-        "- **Skill & Excess Error:** `skill_vs_persistence = 1 - RMSE / RMSE_persistence`; `excess_error = sqrt(max(RMSE^2 - floor^2, 0))` with sensitivity bounds `[excess(1.1*floor), excess(0.9*floor)]`.",
+        "- **Primary Cross-Dataset Metric (Headline Everywhere):** `rmse_common` (physical RMSE divided by pooled unified TRAIN sensor std, engine-equal weighted) alongside `skill_vs_persistence = 1 - RMSE / RMSE_persistence` and paired 95% bootstrap intervals over unique held-out test engines (`B=2000`).",
+        "- **Excess Error Over Noise Floor:** Reported strictly in **Appendix A** tables (`excess_error = sqrt(max(RMSE^2 - floor^2, 0))`, always accompanied by its `[floor * 1.10, floor * 0.90]` sensitivity range).",
         "",
-        "## Irreducible 1-Step Sensor Noise Floor (`results/noise_floor_train.csv`, TRAIN Engines Only)",
+        "## Experiment 1 — Forecast Horizon Headline Table (`h = 1` & `h = 20`, `rmse_common` & Skill)",
         "",
-        "- **Assumptions:** Additive independent white sensor noise $\\varepsilon_t$ around a locally linear trajectory over $w=7$ interior cycles (`Savitzky-Golay polyorder=1`, DoF factor $\\sqrt{7/6}$); multi-regime `rmse_common` floor scales regime-normalized residuals by each cycle's observed regime range divided by pooled TRAIN sensor std before aggregating. Estimated strictly on TRAIN engines across seeds `0–4` (`floor ± 10%` sensitivity bounds).",
-        "```text",
-        nf_mean,
-        "```",
-        "",
-        "## Experiment 1 — Forecast Horizon Dynamics (`h = 1..20`, Excess Error Slope Primary)",
-        "",
-        "### Primary Table (`rmse_common`, `skill_vs_persistence`, `excess_error`, & Linear Excess Slope)",
         "```text",
         e1_prim_tbl,
-        "```",
-        "",
-        "### Normalized `rmse` Summary (`h=1, 20`)",
-        "```text",
-        e1_norm_tbl,
         "```",
         "",
         "### Paired 95% Bootstrap CI (`LSTM - Global DMD`, `B=2000`, `rmse_common`)",
@@ -334,15 +425,9 @@ def build_summary_and_report(
         e1_bs_tbl,
         "```",
         "",
-        "### Appendix (Floor-Dependent): Legacy Log-RMSE Growth Slopes",
-        "- **Floor-Dependent Note:** Raw `log(RMSE)` slopes are dominated by the 1-step white noise floor and are retained solely as a floor-dependent appendix.",
-        "```text",
-        e1_appx_tbl,
-        "```",
-        "",
         "## Experiment 2 — Training-Set Size (`5–100%`, 15 Seeds for `5–25%`, Frozen Primary + Val-Retuned)",
         "",
-        "### Test `rmse_common` at `h=20` Across Nested Fractions",
+        "### Test `rmse_common` & `skill_vs_persistence` at `h=20` Across Nested Fractions",
         "```text",
         e2_tbl,
         "```",
@@ -362,7 +447,13 @@ def build_summary_and_report(
         e2_cross_tbl,
         "```",
         "",
-        "### Separate Tuning Cost vs Final Fit Cost (`sec`, Mean Across Seeds)",
+        "### Unified Total Compute Cost Summary (`Tuning + Fit + Predict / 1k Windows` + Device)",
+        "- Device note: LSTM tuning/fit/batched inference ran on CUDA (`RTX 5050 Laptop GPU`); DMD & baselines executed on CPU NumPy. Speed-ups are omitted without tuning cost and device context beside them.",
+        "```text",
+        cost_lines_tbl,
+        "```",
+        "",
+        "### Exp 2 Separate Tuning Cost vs Final Fit Cost (`sec`, Mean Across Seeds)",
         "- Note: `frozen` `50–100%` LSTM shows `fit_time_mean_sec = 0.000` where pre-existing frozen checkpoints (`seeds 0–4`) were loaded rather than re-fitted; fresh single-fit wall times appear in `frozen 5–25%` (`10/15` fresh extra seeds) and across all `retuned` rows.",
         "```text",
         e2_cost_tbl,
@@ -414,6 +505,39 @@ def build_summary_and_report(
         "```",
         "```text",
         e4_appx_tbl,
+        "```",
+        "",
+        "## Appendix A — Train-Only Noise Floor & Excess-Error Tables (`±10%` Floor Sensitivity Range)",
+        "",
+        "- **Noise Floor Assumptions (`results/noise_floor_train.csv`):** Additive independent white sensor noise $\\varepsilon_t$ around a locally linear trajectory over $w=7$ interior cycles (`Savitzky-Golay polyorder=1`, DoF factor $\\sqrt{7/6}$), estimated strictly on TRAIN engines (`seeds 0–4`, `floor ± 10%` sensitivity bounds).",
+        "```text",
+        nf_mean,
+        "```",
+        "",
+        "### Appendix A1 — Experiment 1 Excess Error & Corrected Excess Slope (`rmse_common`, Dense `floor ± 10%` Bounds)",
+        "```text",
+        e1_ex_tbl,
+        "```",
+        "",
+        "### Appendix A2 — Experiment 1 Normalized `rmse` Summary (`h=1, 20`)",
+        "```text",
+        e1_norm_tbl,
+        "```",
+        "",
+        "### Appendix A3 — Experiment 2 Excess Error (`h=20`, `[excess_low, excess_high]` ±10% Floor Range)",
+        "```text",
+        e2_ex_tbl,
+        "```",
+        "",
+        "### Appendix A4 — Experiment 4 Full-Run Excess Error (`h=1, 20`, `[excess_low, excess_high]` ±10% Floor Range)",
+        "```text",
+        e4_ex_tbl,
+        "```",
+        "",
+        "## Appendix B — Floor-Dependent Legacy Log-RMSE Growth Slopes",
+        "- **Floor-Dependent Note:** Raw `log(RMSE)` slopes are dominated by the 1-step white noise floor and retained solely as a floor-dependent appendix.",
+        "```text",
+        e1_appx_tbl,
         "```",
         "",
         "## Where DMD wins, where LSTM wins, where neither beats persistence (Interval-Backed Only)",

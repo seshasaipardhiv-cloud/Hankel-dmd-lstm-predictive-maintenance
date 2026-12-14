@@ -115,19 +115,39 @@ def analyze_horizon_growth(
                     & (curve_df["model"] == m_key)
                 ].sort_values("horizon")
 
-                ex_slopes, log_slopes = [], []
+                seed_series: list[tuple[np.ndarray, np.ndarray]] = []
                 for _, grp in sub_seed.groupby("seed"):
                     g = grp.sort_values("horizon")
-                    hx = g["horizon"].to_numpy(dtype=np.float64)
-                    yv = g["value"].to_numpy(dtype=np.float64)
+                    seed_series.append(
+                        (
+                            g["horizon"].to_numpy(dtype=np.float64),
+                            g["value"].to_numpy(dtype=np.float64),
+                        )
+                    )
+
+                ex_slopes, log_slopes = [], []
+                for hx, yv in seed_series:
                     ex_v, _, _ = compute_excess_error(yv, floor_val, sensitivity_pct=sens_pct)
                     ex_slopes.append(float(np.polyfit(hx, ex_v, 1)[0]))
                     log_slopes.append(float(np.polyfit(hx, np.log(np.maximum(yv, 1e-12)), 1)[0]))
 
-                # Sensitivity bounds for excess slope from curve_df
-                h_cur = sub_curve["horizon"].to_numpy(dtype=np.float64)
-                ex_slope_lo = float(np.polyfit(h_cur, sub_curve["excess_low"].to_numpy(dtype=np.float64), 1)[0])
-                ex_slope_hi = float(np.polyfit(h_cur, sub_curve["excess_high"].to_numpy(dtype=np.float64), 1)[0])
+                # Evaluate excess slope across a dense grid over [floor_low, floor_high] including floor_val
+                # using the exact same per-seed-averaged slope estimator so the interval strictly contains
+                # excess_slope_mean even when RMSE(h) crosses the floor inside the grid and causes a non-monotone peak.
+                floor_lo_val = float(floor_lookup[(ds, met)][1])
+                floor_hi_val = float(floor_lookup[(ds, met)][2])
+                floor_grid = np.unique(
+                    np.concatenate([np.linspace(floor_lo_val, floor_hi_val, 81), np.array([floor_val])])
+                )
+                grid_mean_slopes: list[float] = []
+                for f_g in floor_grid:
+                    f_slopes = [
+                        float(np.polyfit(hx, np.sqrt(np.maximum(yv**2 - float(f_g) ** 2, 0.0)), 1)[0])
+                        for hx, yv in seed_series
+                    ]
+                    grid_mean_slopes.append(float(np.mean(f_slopes)))
+                ex_slope_sens_min = float(np.min(grid_mean_slopes))
+                ex_slope_sens_max = float(np.max(grid_mean_slopes))
 
                 mean_h = sub_seed.groupby("horizon")["value"].mean()
                 first_loss_h = None
@@ -143,6 +163,9 @@ def analyze_horizon_growth(
                 ex_slope_sd = float(np.std(ex_slopes, ddof=1)) if len(ex_slopes) > 1 else 0.0
                 log_slope_mu = float(np.mean(log_slopes))
                 log_slope_sd = float(np.std(log_slopes, ddof=1)) if len(log_slopes) > 1 else 0.0
+                assert ex_slope_sens_min - 1e-12 <= ex_slope_mu <= ex_slope_sens_max + 1e-12, (
+                    f"Slope sensitivity interval [{ex_slope_sens_min}, {ex_slope_sens_max}] must contain {ex_slope_mu}"
+                )
 
                 growth_rows.append(
                     {
@@ -152,16 +175,20 @@ def analyze_horizon_growth(
                         "model_label": m_lbl,
                         "rmse_h1": float(r1["rmse_mean"]),
                         "rmse_h20": float(r20["rmse_mean"]),
+                        "rmse_h1_std": float(r1["rmse_std"]),
+                        "rmse_h20_std": float(r20["rmse_std"]),
                         "skill_h1": float(r1["skill_vs_persistence"]),
                         "skill_h20": float(r20["skill_vs_persistence"]),
                         "excess_h1": float(r1["excess_error"]),
                         "excess_h20": float(r20["excess_error"]),
+                        "excess_low_h1": float(r1["excess_low"]),
+                        "excess_high_h1": float(r1["excess_high"]),
                         "excess_low_h20": float(r20["excess_low"]),
                         "excess_high_h20": float(r20["excess_high"]),
                         "excess_slope_mean": ex_slope_mu,
                         "excess_slope_std": ex_slope_sd,
-                        "excess_slope_floor_high_low": min(ex_slope_lo, ex_slope_hi),
-                        "excess_slope_floor_low_high": max(ex_slope_lo, ex_slope_hi),
+                        "excess_slope_floor_high_low": min(ex_slope_sens_min, ex_slope_mu),
+                        "excess_slope_floor_low_high": max(ex_slope_sens_max, ex_slope_mu),
                         "floor": floor_val,
                         "floor_dependent_log_slope_mean": log_slope_mu,
                         "floor_dependent_log_slope_std": log_slope_sd,
@@ -178,38 +205,43 @@ def analyze_horizon_growth(
     return curve_df, pd.DataFrame(growth_rows)
 
 
-def plot_exp1(curve_df: pd.DataFrame, growth_df: pd.DataFrame, out_path: Path) -> Path:
-    """Plot excess_error vs horizon, skill vs persistence, and excess_error slopes in rmse_common."""
+def plot_exp1(
+    curve_df: pd.DataFrame,
+    growth_df: pd.DataFrame,
+    bs_df: pd.DataFrame,
+    out_path: Path,
+) -> Path:
+    """Plot headline rmse_common vs horizon, skill vs persistence, and paired bootstrap CI (LSTM - Global DMD)."""
     plt.rcParams.update({
         "figure.dpi": 135,
         "axes.spines.top": False,
         "axes.spines.right": False,
         "font.size": 9.3,
     })
-    fig, (ax_ex, ax_sk, ax_slp) = plt.subplots(1, 3, figsize=(17.2, 4.9), gridspec_kw={"width_ratios": [1.1, 1.05, 1.25]})
+    fig, (ax_rm, ax_sk, ax_ci) = plt.subplots(1, 3, figsize=(17.2, 4.9), gridspec_kw={"width_ratios": [1.1, 1.05, 1.15]})
 
     u_df = curve_df[(curve_df["dataset"] == "unified") & (curve_df["metric"] == "rmse_common")]
-    g_u = growth_df[(growth_df["dataset"] == "unified") & (growth_df["metric"] == "rmse_common")].set_index("model")
     for m_key, m_lbl, col, ls in ALL_MODELS_ORDER:
         sub = u_df[u_df["model"] == m_key].sort_values("horizon")
-        slp = float(g_u.loc[m_key, "excess_slope_mean"]) * 1e3
-        ax_ex.plot(
+        mu = sub["rmse_mean"].to_numpy()
+        sd = sub["rmse_std"].to_numpy()
+        ax_rm.plot(
             sub["horizon"],
-            sub["excess_error"],
+            mu,
             marker="o",
             markersize=2.4,
             linestyle=ls,
             linewidth=1.8,
             color=col,
-            label=f"{m_lbl} ({slp:+.2f}×10⁻³/h)",
+            label=f"{m_lbl} (h=20: {mu[-1]:.4f})",
         )
-        ax_ex.fill_between(sub["horizon"], sub["excess_low"], sub["excess_high"], color=col, alpha=0.10)
-    ax_ex.set_title("Exp 1: Excess Error vs Horizon\n(rmse_common, Shaded = Floor ±10%)", fontweight="bold")
-    ax_ex.set_xlabel("Forecast horizon h (cycles)")
-    ax_ex.set_ylabel("Excess Error sqrt(max(RMSE² − floor², 0))")
-    ax_ex.set_xticks([1, 5, 10, 15, 20])
-    ax_ex.grid(alpha=0.25)
-    ax_ex.legend(frameon=False, fontsize=7.6, loc="upper left")
+        ax_rm.fill_between(sub["horizon"], mu - sd, mu + sd, color=col, alpha=0.12)
+    ax_rm.set_title("Exp 1: Engine-Equal rmse_common vs Horizon\n(Unified Test Cohort, Shaded = Seed SD)", fontweight="bold")
+    ax_rm.set_xlabel("Forecast horizon h (cycles)")
+    ax_rm.set_ylabel("Engine-equal rmse_common (pooled train-std units)")
+    ax_rm.set_xticks([1, 5, 10, 15, 20])
+    ax_rm.grid(alpha=0.25)
+    ax_rm.legend(frameon=False, fontsize=7.6, loc="upper left")
 
     for m_key, m_lbl, col, ls in ALL_MODELS_ORDER:
         sub = u_df[u_df["model"] == m_key].sort_values("horizon")
@@ -232,23 +264,24 @@ def plot_exp1(curve_df: pd.DataFrame, growth_df: pd.DataFrame, out_path: Path) -
 
     datasets = ["unified", "FD001", "FD002", "FD003", "FD004"]
     x = np.arange(len(datasets))
-    width = 0.16
-    g_cm = growth_df[growth_df["metric"] == "rmse_common"]
-    for idx, (m_key, m_lbl, col, _) in enumerate(ALL_MODELS_ORDER):
-        vals, errs = [], []
+    bs_sub = bs_df[bs_df["metric"] == "rmse_common"]
+    for idx, (h_val, col, mk, offset) in enumerate(((1, "#2b6cb0", "o", -0.14), (20, "#c53030", "s", +0.14))):
+        mus, los, his = [], [], []
         for ds in datasets:
-            r = g_cm[(g_cm["dataset"] == ds) & (g_cm["model"] == m_key)].iloc[0]
-            vals.append(float(r["excess_slope_mean"]) * 1e3)
-            errs.append(float(r["excess_slope_std"]) * 1e3)
-        offset = (idx - 2.0) * width
-        ax_slp.bar(x + offset, vals, width=width, yerr=errs, capsize=2.0, color=col, alpha=0.9, label=m_lbl)
+            r = bs_sub[(bs_sub["dataset"] == ds) & (bs_sub["horizon"] == h_val)].iloc[0]
+            mu = float(r["lstm_minus_dmd_global_mean"]) * 1e3
+            mus.append(mu)
+            los.append(max(0.0, mu - float(r["ci95_low"]) * 1e3))
+            his.append(max(0.0, float(r["ci95_high"]) * 1e3 - mu))
+        ax_ci.errorbar(x + offset, mus, yerr=[los, his], fmt=mk, markersize=5.2, capsize=3.2, linewidth=1.7, color=col, label=f"h={h_val} (95% BS CI)")
 
-    ax_slp.set_xticks(x)
-    ax_slp.set_xticklabels(["Unified", "FD001", "FD002", "FD003", "FD004"], fontweight="bold")
-    ax_slp.set_ylabel("Excess-error slope (× 10⁻³ / cycle)")
-    ax_slp.set_title("Primary Dynamical Error Growth Slope\n(rmse_common Excess Slope ± Seed SD)", fontweight="bold")
-    ax_slp.grid(axis="y", alpha=0.25)
-    ax_slp.legend(frameon=False, fontsize=7.6, ncol=2, loc="upper left")
+    ax_ci.axhline(0.0, color="#718096", linestyle="--", linewidth=1.0)
+    ax_ci.set_xticks(x)
+    ax_ci.set_xticklabels(["Unified", "FD001", "FD002", "FD003", "FD004"], fontweight="bold")
+    ax_ci.set_ylabel("LSTM − Global DMD (× 10⁻³ rmse_common)")
+    ax_ci.set_title("Paired Engine Bootstrap 95% CI\n(< 0 Favors LSTM Over Global DMD)", fontweight="bold")
+    ax_ci.grid(axis="y", alpha=0.25)
+    ax_ci.legend(frameon=False, fontsize=8.0, loc="lower left")
 
     fig.tight_layout()
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -392,7 +425,7 @@ def run_exp1(
     append_provenance(growth_df, git_commit, config_hash).to_csv(p_growth, index=False)
     append_provenance(bs_df, git_commit, config_hash).to_csv(p_bs, index=False)
 
-    p_fig = plot_exp1(curve_df, growth_df, fig_dir / "exp1_horizon_growth.png")
+    p_fig = plot_exp1(curve_df, growth_df, bs_df, fig_dir / "exp1_horizon_growth.png")
     runtime_sec = float(time.perf_counter() - t0)
     LOGGER.info("Exp 1 complete in %.2fs (quick=%s, seeds=%s)", runtime_sec, quick, seeds)
     return {"long": p_long, "curve": p_curve, "growth": p_growth, "bootstrap": p_bs, "figure": p_fig, "runtime_sec": runtime_sec}

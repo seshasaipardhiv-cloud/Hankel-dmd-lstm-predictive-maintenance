@@ -39,3 +39,11 @@ if ($Quick) {
     & $Py -m src.warning.evaluate
 }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+Write-Host "=== Stage 8B: Matched False-Alarm Warning Comparison ==="
+if ($Quick) {
+    & $Py -m src.warning.matched_fa --quick
+} else {
+    & $Py -m src.warning.matched_fa
+}
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

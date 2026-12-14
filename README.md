@@ -43,9 +43,10 @@ hankel-vs-lstm/
 │   └── related_work_todo.md             # Prior work verification checklist (DMD/LSTM, PHM, C-MAPSS)
 ├── scripts/
 │   ├── run_core_comparison.py           # Stage 6 frozen evaluation, Wilcoxon stats & plots
+│   ├── time_dmd_tuning_seed0.py         # Seed 0 timed DMD & LinearTrend grid measurement
 │   ├── run_experiments_1_4.ps1 / .sh    # Stage 7A/7D runner (--quick / --train_noise)
 │   ├── run_experiments_5_8.ps1 / .sh    # Stage 7B/7C runner (--quick)
-│   └── run_all.ps1 / .sh                # Full Stage 6 -> 7 -> 8 reproduction runner (--quick supported)
+│   └── run_all.ps1 / .sh                # Full Stage 6 -> 7 -> 8 -> 8B runner (--quick supported)
 ├── experiments/
 │   ├── common.py / eval_common.py       # Provenance, rmse_common, paired bootstrap, noise wrapper
 │   ├── noise_floor.py                   # Train-only Savitzky-Golay 1-step noise floor estimator
@@ -55,7 +56,7 @@ hankel-vs-lstm/
 │   ├── data/                            # loader, unified, splits, regimes, scaling, sensors, windows, ncmapss
 │   ├── models/                          # base, baselines, hankel_dmd, lstm
 │   ├── eval/                            # metrics, aggregation, timing, harness, run_baselines/dmd/lstm
-│   ├── warning/                         # health_indicator.py, thresholds.py, evaluate.py
+│   ├── warning/                         # health_indicator, thresholds, evaluate, matched_fa (Stage 8B)
 │   └── utils/                           # config.py, seed.py
 ├── notebooks/
 │   ├── 01_eda_fd001.ipynb
@@ -65,9 +66,9 @@ hankel-vs-lstm/
 │   ├── core_comparison.md
 │   ├── experiments_1_4.md
 │   ├── experiments_5_8.md
-│   ├── warning_module.md
-│   └── figures/                         # All Stage 1-8 figures (PNG)
-└── tests/                               # Full pytest verification suite (Stages 1-8)
+│   ├── warning_module.md                # Stage 8B Matched-FA headline + Stage 8 Appendix A
+│   └── figures/                         # All Stage 1-8B figures (PNG)
+└── tests/                               # Full pytest verification suite (Stages 1-8B)
 ```
 
 ---
@@ -95,10 +96,14 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m src.eval.run_lstm --mode tune
 .\.venv\Scripts\python.exe -m src.eval.run_lstm --mode eval
 
-# Full held-out TEST pipeline (Stage 6 Core + Stage 7 Experiments 1-8 + Stage 8 Warning):
+# Full held-out TEST pipeline (Stage 6 Core + Stage 7 Experiments 1-8 + Stage 8/8B Warning):
 powershell -ExecutionPolicy Bypass -File scripts/run_all.ps1
 # Fast end-to-end smoke check (seed 0, reduced grids):
 powershell -ExecutionPolicy Bypass -File scripts/run_all.ps1 -Quick
+
+# Stage 8B Matched False-Alarm evaluation & Seed 0 DMD grid timing:
+.\.venv\Scripts\python.exe scripts/time_dmd_tuning_seed0.py
+.\.venv\Scripts\python.exe -m src.warning.matched_fa
 
 # Full verification test suite
 .\.venv\Scripts\python.exe -m pytest -v
@@ -122,15 +127,15 @@ Cross-dataset `rmse_common` + `skill_vs_persistence` (`Exp 1`) alongside Stage 6
 
 - **Paired 95% Engine Bootstrap (`LSTM − Global DMD`, `B=2000`, `rmse_common`, `740` unique engines):** `h=1` `-0.00026 [-0.00028, -0.00023]` (`wins L/D=618/122`); `h=20` `-0.00211 [-0.00225, -0.00197]` (`wins L/D=687/53`, excluding zero on unified & all 4 subsets at `h=5,10,20`). Note Wilcoxon/bootstrap tests across shared-pool seeds treat seeds as correlated splits (`reports/core_comparison.md`).
 
-### B. Compute Cost Summary (`Tuning + Fit + Predict / 1,000 Windows` + Device, `reports/experiments_1_4.md`)
+### B. Compute Cost Summary (`Tuning + Fit + Predict / 1,000 Windows` + Device, `reports/warning_module.md` & `results/dmd_tuning_timing_summary.csv`)
 
-| Model | Device | Params | Stage Tuning Cost | Single-Seed Fit (s) | Predict / 1k Win (ms) |
-| --- | --- | ---: | --- | ---: | ---: |
-| Persistence | CPU (NumPy) | `0` | `0.00s` (none) | `0.0000` | `0.48` |
-| LinearTrend (`k=30`) | CPU (NumPy) | `0` | `k` grid (`30` val sweeps, `0` fit) | `0.0000` | `3.82` |
-| Hankel-DMD (`local`) | CPU (NumPy) | `0` | `240` val configs (untimed in Stage 4 CSV) | `0.0000` | `119.53` |
-| Hankel-DMD (`global`) | CPU (NumPy) | `0` | `600` val configs (`Exp2` 100% retune `75.83s/seed`) | `0.6778` | `34.68` |
-| LSTM (`hidden=128`) | CUDA (`RTX 5050 Laptop GPU`) | `103,664` | `2237.65s` (`36` grid runs) | `78.6107` | `14.47` |
+| Model | Device | Params | 1-Seed Tuning Grid (s) | Full Multi-Seed Grid (s) | Single-Seed Fit (s) | Predict / 1k Win (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Persistence | CPU (NumPy) | `0` | `0.00` (none) | `0.00` | `0.0000` | `0.48` |
+| LinearTrend (`k=30`) | CPU (NumPy) | `0` | `5.60` (`6` cfgs Seed 0) | `27.98` (`×5` est.) | `0.0000` | `3.82` |
+| Hankel-DMD (`local`) | CPU (NumPy) | `0` | `121.25` (`48` cfgs Seed 0) | `606.23` (`×5` est.) | `0.0000` | `119.53` |
+| Hankel-DMD (`global`) | CPU (NumPy) | `0` | `179.39` (`120` cfgs Seed 0, SVD `111.50s`) | `896.95` (`×5` est.) | `0.6778` | `34.68` |
+| LSTM (`hidden=128`) | CUDA (`RTX 5050 Laptop GPU`) | `103,664` | `745.88` (`12` cfgs/seed avg) | `2237.65` (`3×12` measured) | `78.6107` | `14.47` |
 
 *(No single fit/predict speed-up ratio is quoted without hardware device and grid tuning cost alongside.)*
 
@@ -147,22 +152,28 @@ Cross-dataset `rmse_common` + `skill_vs_persistence` (`Exp 1`) alongside Stage 6
 - **Exp 7 (Truncated-Engine Ablation, Shared Full-Run Scaler, `rmse_common`, `h=20`):**
   - Adding truncated engines improves `100%` LSTM by `-0.00053 [-0.00067, -0.00040]` (`-2.3%`, `5/5` seeds), while `Global DMD` shows near-zero change (`-0.00002 [-0.00008, +0.00004]`, spans zero). At matched ~`496`-engine counts, `100%` full-run LSTM beats `50%` mixed (`+0.00032` higher error for mixed), confirming full-run engines remain more informative per unit than truncated ones.
 
-### D. Stage 8 Maintenance Warning Prototype (`reports/warning_module.md`)
+### D. Stage 8B Matched False-Alarm Maintenance Warning Prototype (`reports/warning_module.md`)
 
-- **Causal PCA HI Selection (VAL only):** `per_dataset` PCA won in **5/5** seeds (`VAL unified Spearman = 0.7910`, quality score `0.7806` vs `pooled` `0.6999` / `0.5811`).
-- **VAL Calibration:** `critical_threshold` (`25th` percentile final-cycle `train_full` TRAIN HI) ranged `0.5972–0.6294`; VAL-tuned `warning_threshold` (`alpha <= 0.05` healthy engine FA) ranged `0.455–0.465` with `k ∈ {2, 3}`.
-- **Primary (`source = train_full`, `392` unique engines) Held-Out Test Performance:**
+- **Causal PCA HI Selection (VAL only):** `per_dataset` PCA won in **5/5** seeds (`VAL unified Spearman = 0.7910`, quality score `0.7806` vs `pooled` `0.6999` / `0.5811`). `critical_threshold` (`25th` percentile final-cycle `train_full` TRAIN HI) ranged `0.5972–0.6294`.
+- **Stage 8 Audit & Stage 8B Per-Model Calibration:** Stage 8 (`v0.1-experiments`) calibrated one shared `(warning_threshold, k)` per seed solely on VAL `lstm` causal-EMA forecasts (`2.8%–31.0%` unmatched test FA; moved to Appendix A of `reports/warning_module.md` as `"different operating points"`). Stage 8B calibrates `(warning_threshold, consecutive_k)` **per alarm source on VAL** for `alpha ∈ {0.02, 0.05, 0.10}`.
+- **Headline Matched-FA Primary Cohort (`alpha = 0.05`, `source = train_full`, `392` unique engines, `results/warning_matched_test.csv`):**
 
-| Method | Lead Time (Mean `[95% CI]`, Med) | Healthy Engine FA Rate `[95% CI]` | Missed Rate `[95% CI]` | Crit Lead `[95% CI]` |
-| --- | ---: | ---: | ---: | ---: |
-| `No-Forecast Baseline` | `47.5 [44.0, 49.8]` (`41.9`) | `2.8% [0.9%, 3.6%]` | `1.9% [0.6%, 2.8%]` | `15.1 [13.9, 16.2]` |
-| `Persistence Forecast` | `98.1 [92.4, 102.9]` (`84.4`) | `31.0% [25.1%, 33.6%]` | `0.0% [0.0%, 0.0%]` | `29.2 [27.2, 30.4]` |
-| `Hankel-DMD (Local)` | `59.6 [56.0, 63.2]` (`52.4`) | `6.9% [4.3%, 9.0%]` | `0.0% [0.0%, 0.0%]` | `22.0 [20.3, 22.9]` |
-| `Hankel-DMD (Global)` | `66.3 [61.9, 69.5]` (`58.4`) | `8.2% [5.1%, 10.5%]` | `0.0% [0.0%, 0.0%]` | `27.4 [25.3, 28.6]` |
-| `LSTM (Tuned)` | `64.5 [60.6, 67.2]` (`58.4`) | `6.2% [3.4%, 8.0%]` | `0.0% [0.0%, 0.0%]` | `27.4 [25.3, 28.4]` |
+| Alarm Source | VAL Thr / `k` | TEST Healthy FA `[95% CI]` | Eff. Lead Cycles `[95% CI]` | Lead Life Fraction `[95% CI]` | Missed Rate | Crit Lead |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `no_forecast_baseline` (Obs EMA) | `0.4450` / `1` | `7.1% [4.4, 9.2%]` | `58.8 [54.9, 61.8]` | `0.271 [0.251, 0.284]` | `0.2%` | `16.1` |
+| `persistence_causal_ema_hi` | `0.4490` / `10` | `7.1% [4.4, 9.2%]` | `58.1 [54.3, 61.1]` | `0.268 [0.248, 0.282]` | `0.2%` | `16.2` |
+| `hi_linear_extrapolation` | `0.5545` / `8` | `6.5% [4.0, 8.5%]` | `57.6 [54.0, 61.1]` | `0.266 [0.248, 0.280]` | `0.0%` | `39.0` |
+| `persistence` (Stage 8 EMA) | `0.5315` / `5` | `8.2% [5.1, 10.2%]` | `59.6 [55.5, 62.7]` | `0.277 [0.257, 0.289]` | `0.0%` | `29.1` |
+| `linear_trend` (Stage 8 EMA) | `0.4770` / `2` | `7.9% [5.2, 10.2%]` | `63.8 [60.1, 66.7]` | `0.296 [0.277, 0.309]` | `0.0%` | `26.1` |
+| `hankel_dmd_local` (Stage 8 EMA) | `0.4490` / `2` | `8.2% [5.4, 10.6%]` | `63.3 [59.4, 66.7]` | `0.292 [0.271, 0.305]` | `0.0%` | `21.7` |
+| `hankel_dmd_global_per_dataset` | `0.4680` / `1` | `7.3% [4.5, 9.4%]` | `65.3 [61.0, 68.2]` | `0.298 [0.277, 0.311]` | `0.0%` | `27.9` |
+| `lstm` (Stage 8 EMA) | `0.4625` / `1` | `6.5% [3.7, 8.3%]` | `65.1 [61.3, 67.9]` | `0.299 [0.280, 0.310]` | `0.0%` | `27.9` |
 
-- **Does forecasting help?** Relative to `no_forecast_baseline`, `LSTM` (`+17.05` lead cycles, `[+15.90, +18.21]`, `+3.49%` FA) and `Global DMD` (`+18.82` lead cycles, `[+17.43, +20.27]`, `+5.57%` FA) eliminate `No-Forecast`'s `1.9%` missed warnings (`5.1%` in `FD002`) without triggering the `31.0%` false-alarm spike seen in unsmoothed `Persistence`. Along the illustrative threshold-sweep curve, Pareto differences between `LSTM` and `Global DMD` remain modest (`-1.76 [-2.61, -0.95]` lead cycles paired with `-2.0%` fewer false alarms for `LSTM`).
-- **Secondary Censored Set (`test_truncated`, `367` engines — NEVER mixed into primary):** Warned rates before censoring `31.8%` (`No-Forecast`), `40.7%` (`Local DMD`), `44.4%` (`Global DMD`), `44.0%` (`LSTM`), `61.8%` (`Persistence`).
+- **Key Matched-FA Answers (`results/warning_matched_bootstrap_ci.csv`, `B=2000` engines, bounded by `H=20` lookahead):**
+  - **vs `no_forecast_baseline`:** Multivariate `LSTM` (`+6.31 [+4.98, +7.69]` at `α=0.05`) and `Global DMD` (`+6.38 [+5.05, +7.79]` at `α=0.05`) consistently gain `+3.9` to `+7.4` cycles across `α ∈ {0.02, 0.05, 0.10}` with CIs excluding zero (note `persistence_causal_ema_hi` matches the baseline identically at `k_obs=1` and differs by `-0.57` to `-1.22` cycles overall when cross-time `k>1` lowers baseline threshold).
+  - **vs `hi_linear_extrapolation`:** `LSTM` (`+10.60` / `+7.18` / `+5.34`) and `Global DMD` (`+7.17` / `+7.26` / `+3.16`) outperform extrapolating smoothed HI alone at all three `α` budgets (CIs exclude zero), while `local DMD` and `linear_trend` span zero at `α=0.10`.
+  - **LSTM vs Global DMD:** Mixed across operating points — `LSTM` gains `+3.43 [+2.69, +4.15]` at `α=0.02` and `+2.18 [+1.30, +3.00]` at `α=0.10`, while at `α=0.05` the lead difference is indistinguishable from zero (`-0.08 [-0.81, +0.63]` cycles, with `-0.9%` lower test FA `[-2.0%, -0.0%]`).
+- **Secondary Censored Set (`test_truncated`, `367` engines — NEVER mixed into primary, Stage 8 shared threshold):** Warned rates before censoring `31.8%` (`No-Forecast`), `40.7%` (`Local DMD`), `44.4%` (`Global DMD`), `44.0%` (`LSTM`), `61.8%` (`Persistence`).
 
 ---
 
@@ -178,7 +189,9 @@ Cross-dataset `rmse_common` + `skill_vs_persistence` (`Exp 1`) alongside Stage 6
 8. **Experiment 8 skipped:** Official N-CMAPSS downloads returned HTTP `403`/`404` and were skipped safely under disk/checksum rules.
 9. **Stage definitions depend on total life:** `life_fraction = cycle / life_total` relies on observed failure length (`train_full`) or `last_observed_cycle + RUL_FD00X` (`test_truncated`), making truncated warning lead times right-censored.
 10. **Uncertainty of the noise-floor estimate:** The Savitzky-Golay (`w=7, polyorder=1`) 1-step floor carries approximation error in rapid-curvature regions; excess-error tables appear strictly in Appendix A with a `±10%` floor sensitivity range.
-11. **MAPE near-zero instability & regime assumption:** Min-max normalized signals trigger `mape_eps = 0.05` denominator exclusions; multi-condition scaling and `global_scope='per_dataset'` routing/PCA assume known operating regimes (`op_setting_1..3` observed at inference) and subset identity.
+11. **MAPE near-zero instability & regime/dataset-ID assumption:** Min-max normalized signals trigger `mape_eps = 0.05` denominator exclusions; multi-condition scaling, `global_scope='per_dataset'` DMD routing, and **per-dataset PCA HI** assume operating regimes (`op_setting_1..3`) and **dataset identity (`FD001..FD004`) are known at inference time**.
+12. **Lead time depends on HI definition & early-warning utility saturation:** Lead-time magnitudes (`cycles` and `life_fraction`) depend directly on the HI formulation (`per_dataset` PC1 weights, `[0,1]` train normalization, causal EMA `alpha=0.25`) and VAL calibration criteria; **warnings triggered far earlier than an actionable maintenance window are not necessarily operationally beneficial** if they invite premature inspection or threshold erosion.
+13. **Stage 8B regenerated files & observed pipeline runtimes:** Stage 8B regenerated `reports/warning_module.md` (with Stage 8 shared-threshold preserved as Appendix A) alongside new CSVs (`results/warning_matched_*.csv`, `results/dmd_tuning_seed0_timed.csv`, `results/dmd_tuning_timing_summary.csv`; per-engine `7.5 MB` CSV gitignored) and figures (`reports/figures/warning_matched_tradeoff_curves.png`, `warning_matched_alpha_comparison.png`), keeping `results/warning_*.csv` and Stage 8 PNGs intact. Observed heavy runtimes: Stage 8B 5-seed matched-FA `~3.2m` (`191.68s`), Seed-0 DMD + baseline grid timing `~5.2m` (`314s`; 5-seed DMD grids `~25m` est. CPU), and LSTM 3-seed grid tuning `37.3m` (`2237.65s` CUDA); full scratch pipeline execution spans ~1–2 hours depending on retuning sweeps (`scripts/run_all.ps1 -Quick` runs Seed 0 smoke verification in minutes).
 
 ---
 

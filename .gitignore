@@ -19,6 +19,7 @@ results/core_test_per_engine.csv
 results/exp2_training_fraction_per_engine.csv
 results/exp3_noise_per_engine.csv
 results/exp4_stage_per_engine.csv
+results/warning_matched_test_per_engine.csv
 checkpoints/
 *.pt
 *.pth

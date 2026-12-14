@@ -1,0 +1,68 @@
+# Stage 8 Maintenance Warning Module Configuration
+# Fixed BEFORE evaluating any warning metrics on held-out TEST engines.
+
+base_config: configs/base.yaml
+dmd_best_config: configs/hankel_dmd_best.yaml
+lstm_best_config: configs/lstm_best.yaml
+
+seeds: [0, 1, 2, 3, 4]
+quick_seeds: [0]
+sensor_set: default
+
+health_indicator:
+  pca_n_components: 1
+  min_pc1_explained_var_note: 0.50
+  compare_variants: [pooled, per_dataset]
+  selection_metric: val_trendability_plus_monotonicity
+  sign_alignment: train_cycle_pearson
+  scale_method: train_minmax
+  clip_scaled_hi: false
+  smoothing:
+    method: causal_ema
+    ema_alpha: 0.25
+
+thresholds:
+  # 25th percentile of final-cycle causal HI over full run-to-failure TRAIN engines:
+  # enters the lower quartile of failure-state severity so true failing engines are caught
+  # shortly before failure without requiring extreme end-of-life outliers.
+  critical_quantile: 0.25
+  healthy_life_fraction_max: 0.40
+  false_alarm_alpha: 0.05
+  false_alarm_basis: engine_level
+  # Consecutive cycles above warning_threshold within horizon=20 (k=1..10); chosen on VAL only
+  # using the reference LSTM val forecasts (and applied identically to all models at eval).
+  k_candidates: [1, 2, 3, 5, 8, 10]
+  tuning_reference_model: lstm
+  threshold_grid_min: 0.05
+  threshold_grid_max: 0.95
+  threshold_grid_points: 181
+  min_lead_cycles: 5
+
+evaluation:
+  horizon: 20
+  stride: 1
+  models:
+    - no_forecast_baseline
+    - persistence
+    - hankel_dmd_local
+    - hankel_dmd_global_per_dataset
+    - lstm
+  bootstrap_resamples: 2000
+  bootstrap_ci_level: 0.95
+  bootstrap_seed: 2026
+  tradeoff_sweep_points: 41
+  tradeoff_sweep_min: 0.10
+  tradeoff_sweep_max: 0.90
+  n_example_engines: 4
+  output_csv: results/warning_test.csv
+  per_engine_csv: results/warning_test_per_engine.csv
+  censored_csv: results/warning_test_censored.csv
+  censored_per_engine_csv: results/warning_test_censored_per_engine.csv
+  bootstrap_csv: results/warning_bootstrap_ci.csv
+  hi_quality_csv: results/warning_hi_quality.csv
+  thresholds_csv: results/warning_thresholds.csv
+  sweep_csv: results/warning_tradeoff_sweep.csv
+  figure_examples: reports/figures/warning_hi_examples.png
+  figure_lead_dist: reports/figures/warning_lead_time_dist.png
+  figure_tradeoff: reports/figures/warning_tradeoff_sweep.png
+  report_path: reports/warning_module.md

@@ -13,15 +13,23 @@ else
 fi
 
 echo "=== Stage 6: Core Held-Out Test Comparison ==="
-"$PY" scripts/run_core_comparison.py
+if [[ "${1:-}" == "--quick" ]]; then
+  "$PY" scripts/run_core_comparison.py --quick
+else
+  "$PY" scripts/run_core_comparison.py
+fi
 
 echo "=== Stage 7A: Experiments 1-4 ==="
 if [[ "${1:-}" == "--quick" ]]; then
   bash scripts/run_experiments_1_4.sh --quick
   echo "=== Stage 7B: Experiments 5-8 ==="
   bash scripts/run_experiments_5_8.sh --quick
+  echo "=== Stage 8: Maintenance Warning Module ==="
+  "$PY" -m src.warning.evaluate --quick
 else
   bash scripts/run_experiments_1_4.sh --train_noise
   echo "=== Stage 7B: Experiments 5-8 ==="
   bash scripts/run_experiments_5_8.sh
+  echo "=== Stage 8: Maintenance Warning Module ==="
+  "$PY" -m src.warning.evaluate
 fi

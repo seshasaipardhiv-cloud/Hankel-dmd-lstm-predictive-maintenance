@@ -1,173 +1,193 @@
 # Hankel-DMD vs LSTM for Multivariate Machine Degradation Forecasting
 
-Research scaffold, preprocessing, baselines, Hankel-DMD, and LSTM pipeline (Stages 1–5) for comparing **Hankel Dynamic Mode Decomposition (Hankel-DMD)** against **LSTM** models on multivariate engine degradation trajectories from the **NASA C-MAPSS** turbofan engine simulation dataset (`FD001`–`FD004`).
+Complete empirical benchmark and early-warning prototype (Stages 1–8) comparing **Exact Hankel Dynamic Mode Decomposition (Hankel-DMD)** against **LSTM** and classical forecasting baselines on multivariate engine degradation trajectories from **NASA C-MAPSS** (`FD001`–`FD004`).
 
-## Project Structure
+---
+
+## 1. Project Summary
+
+This repository asks a reproducible scientific question: *Under strictly identical causal inputs, engine-equal validation, and leak-free scaling/splits, how do linear delay-coordinate Koopman/DMD operators (local per-window and global TRAIN-pooled) compare with recurrent neural networks (LSTM) on multi-step multivariate degradation forecasting and downstream early-warning maintenance support?*
+
+- **Forecasting formulation:** Given a causal `30`-cycle window (`12` regime-normalized common sensors), directly predict the next `20` cycles (`(N, 30, 12) -> (N, 20, 12)`).
+- **Headline cross-condition metric:** `rmse_common` (physical RMSE divided per sensor by its pooled unified TRAIN standard deviation, engine-equal weighted), reported alongside `skill_vs_persistence = 1 - RMSE / RMSE_persistence` and paired `95%` engine-level bootstrap intervals (`B=2000`). Irreducible noise-floor excess error (`±10%` sensitivity bounds) is documented in Appendix tables (`reports/experiments_1_4.md`).
+- **Scope notice:** The Stage 8 warning module is a **maintenance-support prototype strictly on simulated C-MAPSS data**, **NOT** a failure-date predictor or calibrated RUL estimator.
+
+---
+
+## 2. Dataset Sources, Provenance & License Notes
+
+- **Dataset:** NASA Prognostics Center of Excellence — *Turbofan Engine Degradation Simulation Data Set* (**C-MAPSS**, `FD001`–`FD004`).
+- **Official source downloaded:** NASA Open Data Portal legacy archive (`https://data.nasa.gov/docs/legacy/CMAPSSData.zip`, resolved via `https://data-nasa-bucket-production.s3.us-east-1.amazonaws.com/legacy/CMAPSSData.zip`; SHA-256 `74bef434a34db25c7bf72e668ea4cd52afe5f2cf8e44367c55a82bfd91a5a34f`).
+- **Provenance & usage terms:** Raw NASA PCoE files are US Government works made publicly available for research and educational use (`data/raw/SOURCE.md` records file byte counts, engine counts, and SHA-256 digests). Raw files stay gitignored and untouched.
+- **FD004 count discrepancy resolved:** NASA's bundled `readme.txt` transposes FD004 counts (`248` train / `249` test); actual data files contain **249** `train_FD004` engines (`61,249` rows) and **248** `test_FD004` engines (`41,214` rows, `248` RUL lines).
+- **Tier B (N-CMAPSS) skipped cleanly:** Official S3 / Open Data links returned HTTP `403`/`404` without verifiable pre-download sizes/checksums. `src/data/ncmapss.py` preserves strict `W + X_s` input guardrails (blocking hidden `X_v`/`theta`) if local `.h5` files are supplied later.
+
+---
+
+## 3. Repository Structure
 
 ```text
 hankel-vs-lstm/
 ├── README.md
-├── .gitignore
-├── pyproject.toml                       # Pinned dependencies (numpy..pydmd, torch==2.14.1+cu130)
+├── pyproject.toml                       # Pinned environment deps (numpy..pydmd, torch==2.14.1+cu130)
 ├── configs/
-│   ├── base.yaml                        # Seeds, paths, FD001-FD004 config, regimes, windowing, LSTM
-│   ├── sensors_common.yaml              # Regime-normalized train-only common & union sensor sets
-│   ├── hankel_dmd_best.yaml             # Tuned Stage 4 local & global Hankel-DMD configs
-│   └── lstm_best.yaml                   # Tuned Stage 5 LSTM vs reference summary & training params
-├── checkpoints/                         # PyTorch LSTM checkpoints (gitignored)
-├── data/
-│   ├── raw/                             # Raw C-MAPSS archive & txt files (gitignored), SOURCE.md
-│   ├── processed/
-│   │   ├── cmapss_unified.parquet       # Unified FD001-FD004 table (gitignored)
-│   │   ├── cmapss_unified_summary.csv   # Tracked per-(dataset, source) summary & window counts
-│   │   ├── regimes/                     # Fitted KMeans regime centroids & counts per seed (JSON)
-│   │   ├── scalers/                     # Fitted per-(seed, regime, sensor) scalers + OOR counts
-│   │   ├── sensor_selection.csv         # Stage 1 train-only FD001 sensor selection table
-│   │   ├── sensor_selection_unified.csv # Stage 2 regime-normalized metrics across FD001-FD004
-│   │   └── windows_summary.csv          # Window counts per (seed, dataset, source, split)
-│   └── splits/
-│       ├── fd001_split_seed{42..404}.json       # Stage 1 FD001 train_full-only splits (100 engines)
-│       ├── cmapss_unified_split_seed{0..4}.json # Stage 1B stratified unified splits (1,416 engines)
-│       └── fd00{1..4}_split_seed{0..4}.json     # Stage 1B per-dataset stratified splits (seeds 0-4)
-├── notebooks/
-│   ├── 01_eda_fd001.ipynb               # Stage 1 FD001 train-only EDA & sensor selection
-│   └── 02_eda_expanded.ipynb            # Stage 1B FD001-FD004 EDA, regimes, & Tier B status
-├── reports/
-│   └── figures/                         # Saved EDA, DMD, LSTM curves, and all-model plots (PNG)
-├── results/                             # Tracked CSV tuning, val, curve, and sanity tables
+│   ├── base.yaml                        # Seeds, paths, C-MAPSS subsets, regimes, windowing, grids
+│   ├── sensors_common.yaml              # Regime-normalized train-only 12-sensor default & 14-sensor union
+│   ├── hankel_dmd_best.yaml             # Frozen Stage 4 tuned DMD hyperparams (pre-test-freeze)
+│   ├── lstm_best.yaml                   # Frozen Stage 5 tuned LSTM hyperparams vs reference
+│   ├── experiments.yaml                 # Stage 7A/7B experiment grids & protocols
+│   ├── experiments_7c.yaml              # Stage 7C common-scale, validity gate & truncated repair config
+│   ├── experiments_7d.yaml              # Stage 7D 15-seed small fractions, retuning & noise floor config
+│   └── warning.yaml                     # Stage 8 causal PCA HI & VAL-calibrated warning thresholds
+├── docs/
+│   └── related_work_todo.md             # Prior work verification checklist (DMD/LSTM, PHM, C-MAPSS)
+├── scripts/
+│   ├── run_core_comparison.py           # Stage 6 frozen evaluation, Wilcoxon stats & plots
+│   ├── run_experiments_1_4.ps1 / .sh    # Stage 7A/7D runner (--quick / --train_noise)
+│   ├── run_experiments_5_8.ps1 / .sh    # Stage 7B/7C runner (--quick)
+│   └── run_all.ps1 / .sh                # Full Stage 6 -> 7 -> 8 reproduction runner (--quick supported)
+├── experiments/
+│   ├── common.py / eval_common.py       # Provenance, rmse_common, paired bootstrap, noise wrapper
+│   ├── noise_floor.py                   # Train-only Savitzky-Golay 1-step noise floor estimator
+│   ├── exp1_horizon.py .. exp8_ncmapss.py
+│   └── build_summary_and_report.py / build_summary_and_report_5_8.py
 ├── src/
-│   ├── __init__.py
-│   ├── data/
-│   │   ├── __init__.py
-│   │   ├── loader.py                    # C-MAPSS parser, validator, unclipped RUL helpers
-│   │   ├── unified.py                   # Unified FD001-FD004 Parquet builder & window counter
-│   │   ├── splits.py                    # Engine-level & stratified splits + nested subsets
-│   │   ├── regimes.py                   # Train-only KMeans (k=6) operating-regime clustering
-│   │   ├── scaling.py                   # Train-only per-(regime, sensor) min-max scaling & inverse
-│   │   ├── sensors.py                   # Cross-subset, cross-seed regime-normalized sensor selector
-│   │   ├── windows.py                   # Lazy float32 window store & chunked (X, Y, regime) slicer
-│   │   └── ncmapss.py                   # N-CMAPSS schema, X_v/theta guardrails, flight aggregator
-│   ├── models/
-│   │   ├── __init__.py
-│   │   ├── base.py                      # Abstract Forecaster contract
-│   │   ├── baselines.py                 # Persistence & OLS LinearTrend baselines
-│   │   ├── hankel_dmd.py                # Local & global Exact Hankel-DMD forecaster
-│   │   └── lstm.py                      # PyTorch LSTMForecaster & lazy window stream wrapper
-│   ├── eval/
-│   │   ├── __init__.py
-│   │   ├── metrics.py                   # Normalized & original-scale MAE/RMSE/MAPE
-│   │   ├── aggregation.py               # Engine-equal error accumulation & grouping
-│   │   ├── timing.py                    # Wall-clock timing, peak memory, param count
-│   │   ├── harness.py                   # Guarded run_evaluation harness
-│   │   ├── run_baselines.py             # Stage 3 baseline tuning & 5-seed evaluation
-│   │   ├── run_dmd.py                   # Stage 4 DMD tuning, ablation, & 5-seed evaluation
-│   │   ├── plot_dmd_diagrams.py         # Diagrammatic Stage 4 Hankel-DMD figures
-│   │   └── run_lstm.py                  # Stage 5 LSTM budget check, tuning, & 5-seed evaluation
-│   └── utils/
-│       ├── __init__.py
-│       ├── config.py                    # Relative-path YAML config resolver
-│       └── seed.py                      # Reproducible Python/NumPy/hash seed setup & logging
-└── tests/
-    ├── test_loader.py                   # Stage 1 loader, validation, and hand-checked RUL tests
-    ├── test_splits.py                   # Stage 1 split disjointness, coverage, determinism, nesting
-    ├── test_unified.py                  # Stage 1B unified counts, truncated life, stratification, N-CMAPSS
-    ├── test_stage2.py                   # Stage 2 regimes, scalers, inverse round-trip, lazy windows
-    ├── test_stage3.py                   # Stage 3 metrics, baselines, engine-equal aggregation, test guard
-    ├── test_stage4.py                   # Stage 4 Hankel matrix, PyDMD agreement, isolation, stabilization
-    └── test_stage5.py                   # Stage 5 LSTM shape, determinism, early stopping, val isolation
+│   ├── data/                            # loader, unified, splits, regimes, scaling, sensors, windows, ncmapss
+│   ├── models/                          # base, baselines, hankel_dmd, lstm
+│   ├── eval/                            # metrics, aggregation, timing, harness, run_baselines/dmd/lstm
+│   ├── warning/                         # health_indicator.py, thresholds.py, evaluate.py
+│   └── utils/                           # config.py, seed.py
+├── notebooks/
+│   ├── 01_eda_fd001.ipynb
+│   └── 02_eda_expanded.ipynb
+├── results/                             # Tracked CSV tables with commit & config SHA-256 provenance
+├── reports/
+│   ├── core_comparison.md
+│   ├── experiments_1_4.md
+│   ├── experiments_5_8.md
+│   ├── warning_module.md
+│   └── figures/                         # All Stage 1-8 figures (PNG)
+└── tests/                               # Full pytest verification suite (Stages 1-8)
 ```
 
-## Environment Setup
+---
 
-Stages 1–5 run on Python 3.11 inside `.venv` with pinned versions in `pyproject.toml` (`pydmd==2025.8.1` for Stage 4; `torch==2.14.1+cu130` for Stage 5 GPU/CPU).
+## 4. Environment & Reproduction Guide
+
+Runs on Python 3.11 inside `.venv` (`pydmd==2025.8.1`, `torch==2.14.1+cu130` CUDA on `NVIDIA GeForce RTX 5050 Laptop GPU`).
 
 ```powershell
+# 0. Setup virtual environment
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
-```
 
-## Reproducing Stage 5 LSTM
-
-```powershell
-# 1. Run 3-seed validation grid search (hidden {32,64,128} x lr {1e-3,3e-4} x dropout {0.0,0.2})
-.\.venv\Scripts\python.exe -m src.eval.run_lstm --mode tune
-
-# 2. Evaluate tuned LSTM across all 5 val seeds, save learning curves, sanity checks & plots
-.\.venv\Scripts\python.exe -m src.eval.run_lstm --mode eval
-
-# 3. Run complete test suite (Stages 1-5)
-.\.venv\Scripts\python.exe -m pytest -v
-```
-
-- **Architecture & Streaming (`src/models/lstm.py`):** Input `(N, 30, F_in)` -> 1-layer `LSTM(hidden_size)` -> `Dropout(dropout)` on final hidden state -> `Linear(hidden_size, max_horizon * F_out)` -> `(N, 20, F_out)`, trained with normalized MSE loss, Adam, gradient norm clipping (`1.0`), early stopping (`patience=6`, `min_delta=1e-5`) strictly on val loss, and best weights restored. Mini-batches stream lazily per epoch via `StreamedWindowIterable` (never mixing engines, never writing materialized arrays).
-- **Compute Budget (`stride_train=1`):** Probing `hidden_size=128` Epoch 1 on `NVIDIA GeForce RTX 5050 Laptop GPU` completed in **3.42s** (mean ~2.28s/epoch across final seeds) against the **600.0s** budget, so `stride_train=1` was preserved identically to Hankel-DMD Global.
-- **Determinism Notes:** `set_torch_seed()` sets `PYTHONHASHSEED`, `random`, `numpy`, `torch.manual_seed`, `torch.cuda.manual_seed_all`, `CUBLAS_WORKSPACE_CONFIG=:4096:8`, `cudnn.deterministic=True`, and `torch.use_deterministic_algorithms(True, warn_only=True)`. Same-seed CPU/GPU runs match within floating-point tolerance (`atol=1e-6`), while `warn_only=True` logs any CUDA kernel without deterministic guarantees if triggered.
-
-## Reproducing Stage 4 Hankel-DMD
-
-```powershell
-# Grid-search local & global Hankel-DMD on val (seeds 0-4), write configs/hankel_dmd_best.yaml,
-# evaluate on full stride=1 val splits, run stabilization ablation, and plot comparisons
-.\.venv\Scripts\python.exe -m src.eval.run_dmd
-
-# Run complete test suite (Stages 1-4)
-.\.venv\Scripts\python.exe -m pytest -v
-```
-
-- **Delay Stacking Convention (`src/models/hankel_dmd.py`):** Each delay state is stacked latest-first as `z_t = [x_t; x_{t-1}; ...; x_{t-q+1}]` in `R^{q*F}` so the first `F` rows represent the current cycle `t` (`m = W - q + 1 >= 3` delay states per 30-cycle window).
-- **Local vs Global Modes:** `mode='local'` fits per-window Exact DMD independently in batched NumPy (`fit()` is a no-op). `mode='global'` pools consecutive pairs `(z_t, z_{t+1})` strictly within TRAIN-split engines (never across engine boundaries) via either `global_scope='pooled'` or `global_scope='per_dataset'`.
-- **Dataset-Identity Assumption (`global_scope='per_dataset'`):** Validation tuning selected `per_dataset` (`FD001..FD004` each get a dedicated global operator), which assumes the subset/dataset identity (`FD001..FD004`) is known at inference time when routing a window to its corresponding operator.
-- **Eigenvalue Growth & Stabilization:** Mild growth modes (`max|eig| ≈ 1.017` local, `1.021` global) reflect genuine accelerating degradation over 20 cycles; optional stabilization (`|lambda| <= 1.0`, default off) degraded validation RMSE in both modes (`0.0758 -> 0.0772` global; `0.0800 -> 0.0804` local).
-
-## Reproducing Stage 3 Baselines & Evaluation Harness
-
-```powershell
-# Tune LinearTrend lookback k on val only, evaluate Persistence & LinearTrend across 5 val seeds,
-# write results/baselines_val.csv, results/baselines_val_per_engine.csv, and plot RMSE vs horizon
-.\.venv\Scripts\python.exe -m src.eval.run_baselines
-
-# Run complete test suite (Stages 1-3)
-.\.venv\Scripts\python.exe -m pytest -v
-```
-
-- **Unified Forecaster Contract (`src/models/base.py`):** Every model implements `fit(train_data, val_data)` (iterable/generator stream over windows), `predict(X) -> (N, max_horizon, F)`, `name`, `params`, and `n_trainable_params()`.
-- **Engine-Equal Evaluation (`src/eval/`):** Errors are averaged per window within each engine (per sensor, then averaged over sensors) and weighted equally across engines (`1/E`). `split='test'` raises `PermissionError` unless `allow_test=True`. Original-scale `rmse_orig_scale` and `mae_orig_scale` use true target-cycle `regime_id` values strictly for reporting; regimes are never forecast.
-- **Tuned `LinearTrend` Baseline (`configs/base.yaml`):** Sweeping `k ∈ {3, 5, 10, 15, 20, 30}` strictly on validation splits (`results/linear_trend_val_tuning.csv`) selected **`k = 30`** (`val_rmse_cum20 = 0.08441`, outperforming `Persistence` `0.1050`).
-
-## Reproducing Stage 2 Artifacts
-
-```powershell
-# 1. Fit & verify operating regimes (k=6) strictly on TRAIN-split engines (seeds 0-4)
+# Stage 1-2: Unified ingestion, regimes (k=6), scalers, common sensors & window index
+.\.venv\Scripts\python.exe -m src.data.unified
+.\.venv\Scripts\python.exe -m src.data.splits
 .\.venv\Scripts\python.exe -m src.data.regimes
-
-# 2. Fit per-(seed, regime, sensor) min-max scalers & audit out-of-range val/test counts
 .\.venv\Scripts\python.exe -m src.data.scaling
-
-# 3. Compute regime-normalized common sensors across FD001-FD004 and seeds 0-4
 .\.venv\Scripts\python.exe -m src.data.sensors
-
-# 4. Generate lazy window counts summary (window_len=30, horizon=20, stride=1)
 .\.venv\Scripts\python.exe -m src.data.windows
 
-# 5. Run complete test suite
+# Stage 3-5: Baselines, Hankel-DMD, and LSTM tuning + VAL evaluation
+.\.venv\Scripts\python.exe -m src.eval.run_baselines
+.\.venv\Scripts\python.exe -m src.eval.run_dmd
+.\.venv\Scripts\python.exe -m src.eval.run_lstm --mode tune
+.\.venv\Scripts\python.exe -m src.eval.run_lstm --mode eval
+
+# Full held-out TEST pipeline (Stage 6 Core + Stage 7 Experiments 1-8 + Stage 8 Warning):
+powershell -ExecutionPolicy Bypass -File scripts/run_all.ps1
+# Fast end-to-end smoke check (seed 0, reduced grids):
+powershell -ExecutionPolicy Bypass -File scripts/run_all.ps1 -Quick
+
+# Full verification test suite
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-## Lazy Windowing & Inverse Scaling Protocol
+---
 
-- `LazyWindowStore` (`src/data/windows.py`) retains only per-engine scaled `float32` trajectories in memory (**15.68 MB** across all 1,416 engines) and never writes materialized `X` or `Y` arrays to disk.
-- `iter_arrays(...)` yields `(X_chunk, Y_chunk, target_regime_ids_chunk)` in configurable chunks (`get_arrays(...)` concatenates chunks on demand for small subsets/evaluation).
-- **Important (`target_regime_ids`):** `target_regime_ids` of shape `(N, horizon)` holds the true observed operating regime of each target cycle and is used **strictly for inverse-transforming predictions and targets back to original physical sensor units** during error reporting. Operating regimes are **never** forecast.
-- When `windowing.include_op_settings: true`, scaled `op_setting_1..3` are appended to `X` as extra input channels (`(N, 30, F+3)`) and are never included in `Y` (`(N, horizon, F)`).
+## 5. Summary Results (Copied Verbatim From Saved CSVs & Reports)
 
-## Decisions
+### A. Stage 6 Core Held-Out Test Comparison (`seeds 0–4`, Unified `all` Cohort, `results/core_test_summary.csv` & `reports/experiments_1_4.md`)
 
-1. **`data.use_truncated_for_forecasting` (`true` by default):** Including the `707` truncated `test_FD001..test_FD004` engines (`source = "test_truncated"`) expands usable forecasting trajectories from `100` to `1,416` engines (`196,590` usable `(30, 20)` windows). **Consequence:** truncated engines allocated into forecasting splits **can no longer be used for the future RUL evaluation extension without contamination**. Setting `data.use_truncated_for_forecasting: false` in `configs/base.yaml` restores the `train_full`-only protocol (`709` engines across `FD001..FD004`).
-2. **No Imputation Beyond Last Observed Cycle (`observed` flag):** Truncated engines carry `life_total = last_observed_cycle + RUL` and `life_fraction = cycle / life_total` with `observed = True` strictly on recorded cycles. `LazyWindowStore` skips engines shorter than `window_len + horizon` (`54` short truncated engines with `< 50` cycles at `horizon=20`) and never produces a window extending past `last_observed_cycle`.
-3. **Collision-Free Global `engine_uid`:** Uses `{dataset}_{train|test}_{engine_id}` to prevent collisions between `train_FD00X` and `test_FD00X` IDs across all `1,416` engines.
-4. **FD004 Engine Count Discrepancy (`249 / 248` vs `248 / 249`):** NASA's bundled `readme.txt` transposes FD004's counts; actual files contain **249** train engines (`61,249` rows) and **248** test engines (`41,214` rows, `248` RUL lines). `configs/base.yaml` uses the verified counts.
-5. **Canonical Operating-Regime Clustering (`src/data/regimes.py`):** `KMeans(k=6)` is fit strictly on TRAIN-split `op_setting_1..3` rows per seed and centroids are sorted lexicographically so `regime_id=0` consistently maps to `(0, 0, 100)` across all 5 seeds (`FD001` and `FD003` fall exclusively into `regime_id=0`; `FD002` and `FD004` span all 6 regimes with centroid separation `768x` intra-cluster radius).
-6. **Per-(Regime, Sensor) Min-Max Scaling (`src/data/scaling.py`):** Fit strictly on TRAIN-split rows per seed; degenerate `(regime, sensor)` ranges (`raw_range < 1e-8`) use `scale = 1e-8` and are logged (`sensor_1, 5, 18, 19` in all 6 regimes; `sensor_16` in regimes `0, 3, 4, 5`). Values outside `[0, 1]` on val/test (`0.0024%–0.0148%`) are counted and never clipped. Global TRAIN min-max bounds for `op_setting_1..3` are also stored for optional `include_op_settings=true`.
-7. **Common Sensor Selection (`configs/sensors_common.yaml`):** On regime-normalized TRAIN-split engines across all 4 subsets and 5 seeds, thresholding `trend >= 0.24` and `noise < 0.25` sits cleanly above all discrete/quantized non-degradation channels (`sensor_10` max `0.2363`, `sensor_6` max `0.2266`, `sensor_16` max `0.0981` with `noise = 0.535`). Across all 5 seeds `0–4`, the **default intersection** yields **12 sensors** (`2, 3, 4, 8, 9, 11, 13, 14, 15, 17, 20, 21`) and the **alternative union** yields **14 sensors** (adding `sensor_7, sensor_12`, matching the classic FD001 literature set). `sensor_7` and `sensor_12` fall just below `0.24` in `FD002` (`0.212`, `0.229`) because pooled `regime 0` min-max scaling mixes `FD001/FD003` fault ranges with `FD002`, inducing slight inter-regime offset shifts.
-8. **Tier B (N-CMAPSS) Safety Check & Guardrails:** Official S3 archive returned `403` and legacy `N-CMAPSS.zip` returned `404`; `src/data/ncmapss.py` codifies `W + X_s` input guardrails (excluding `X_v` and `theta`) and per-flight `(mean, std)` cycle aggregation if local `.h5` files are provided later.
-9. **Relative Configuration Paths & Seed Logging:** All paths resolve relative to repo root via `src.utils.config.resolve_path` and every stochastic step sets/logs seeds via `src.utils.seed.set_seed`.
+Cross-dataset `rmse_common` + `skill_vs_persistence` (`Exp 1`) alongside Stage 6 `rmse` (normalized) and `rmse_orig_scale`:
+
+| Model | `h=1` `rmse_common` | `h=20` `rmse_common` | `h=20` Skill vs Pers | `h=20` `rmse` (norm) | `h=20` `orig_scale` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Persistence | `0.0285 ± 0.0002` | `0.0325 ± 0.0003` | `0.0000` | `0.1092 ± 0.0009` | `2.5274 ± 0.0402` |
+| LinearTrend (`k=30`) | `0.0215 ± 0.0001` | `0.0264 ± 0.0002` | `+0.1874` | `0.0926 ± 0.0008` | `2.0189 ± 0.0328` |
+| Hankel-DMD (`local`, `q=10,r=3`) | `0.0217 ± 0.0001` | `0.0262 ± 0.0003` | `+0.1946` | `0.0850 ± 0.0008` | `2.0454 ± 0.0477` |
+| Hankel-DMD (`global per_dataset`, `q=15,r=0.99,reg=1`) | `0.0207 ± 0.0001` | `0.0240 ± 0.0001` | `+0.2615` | `0.0786 ± 0.0006` | `1.9112 ± 0.0210` |
+| LSTM (`hidden=128,lr=1e-3,drop=0.2`) | `0.0205 ± 0.0001` | `0.0219 ± 0.0002` | `+0.3260` | `0.0758 ± 0.0006` | `1.6852 ± 0.0263` |
+
+- **Paired 95% Engine Bootstrap (`LSTM − Global DMD`, `B=2000`, `rmse_common`, `740` unique engines):** `h=1` `-0.00026 [-0.00028, -0.00023]` (`wins L/D=618/122`); `h=20` `-0.00211 [-0.00225, -0.00197]` (`wins L/D=687/53`, excluding zero on unified & all 4 subsets at `h=5,10,20`). Note Wilcoxon/bootstrap tests across shared-pool seeds treat seeds as correlated splits (`reports/core_comparison.md`).
+
+### B. Compute Cost Summary (`Tuning + Fit + Predict / 1,000 Windows` + Device, `reports/experiments_1_4.md`)
+
+| Model | Device | Params | Stage Tuning Cost | Single-Seed Fit (s) | Predict / 1k Win (ms) |
+| --- | --- | ---: | --- | ---: | ---: |
+| Persistence | CPU (NumPy) | `0` | `0.00s` (none) | `0.0000` | `0.48` |
+| LinearTrend (`k=30`) | CPU (NumPy) | `0` | `k` grid (`30` val sweeps, `0` fit) | `0.0000` | `3.82` |
+| Hankel-DMD (`local`) | CPU (NumPy) | `0` | `240` val configs (untimed in Stage 4 CSV) | `0.0000` | `119.53` |
+| Hankel-DMD (`global`) | CPU (NumPy) | `0` | `600` val configs (`Exp2` 100% retune `75.83s/seed`) | `0.6778` | `34.68` |
+| LSTM (`hidden=128`) | CUDA (`RTX 5050 Laptop GPU`) | `103,664` | `2237.65s` (`36` grid runs) | `78.6107` | `14.47` |
+
+*(No single fit/predict speed-up ratio is quoted without hardware device and grid tuning cost alongside.)*
+
+### C. Key Empirical Findings (`Experiments 1–7`, `reports/experiments_1_4.md` & `reports/experiments_5_8.md`)
+
+- **Exp 2 (Data Efficiency, `rmse_common`, `h=20`, `15` seeds for `5–25%`):**
+  - Frozen LSTM vs Global DMD interval excludes zero from **`10%` (`~98` engines)**: `0.0234 ± 0.0003` vs `0.0243 ± 0.0004` (`diff = -0.00091 [-0.00103, -0.00080]`); at `5%` (`~52` engines) the frozen interval spans zero (`+0.00008 [-0.00012, +0.00028]`). With VAL-retuning (`5%` excluded zero: `-0.00037`), tuning cost scales from `20s–76s` (Global DMD CPU) and `106s–877s` (LSTM CUDA).
+- **Exp 3 (Input Noise Robustness, `h=20`, `rmse_common`):**
+  - Under `"train clean, test noisy"`, LSTM outperforms Global DMD at low noise (`σ <= 0.05`) but **reverses at `σ >= 0.10`**: at `σ=0.10`, Global DMD achieves `0.0270 ± 0.0002` vs LSTM `0.0276 ± 0.0003` (`+0.00064 [+0.00048, +0.00080]`); at `σ=0.20`, Global DMD `0.0334 ± 0.0004` vs LSTM `0.0387 ± 0.0016`. When **noise-trained (`σ_train = 0.05` or `0.10`)**, LSTM reclaims significant advantage at every tested `σ ∈ [0.00, 0.20]` (`0.0243` vs `0.0262` at `σ=0.10`).
+- **Exp 4 (Degradation Stage, `full_run_only` Primary, `h=20`, `rmse_common`):**
+  - LSTM leads DMD across all three life stages, with widening margin in late life (`>= 0.66`): `healthy 0.0209` vs `0.0226`; `early 0.0214` vs `0.0230`; `late 0.0247` vs `0.0287` (`-0.00388 [-0.00431, -0.00346]`).
+- **Exp 5 & 6 (Regimes, Fault Modes & Transfer, `rmse_common`, `h=20`):**
+  - Disabling regime-aware normalization on `FD002`/`FD004` degrades `rmse_common` `37×–44×` across all models. Under valid `source_scaled` cross-subset transfers (`<10%` OOR inputs), `fault_only` gaps average `1.16×` (LSTM) / `1.21×` (Global DMD), showing strong asymmetry (`FD003->FD001` `1.02×`/`1.01×` vs `FD001->FD003` `1.41×`/`1.63×`). Four single->multi-regime transfers fail `<10%` OOR validity (`77.5%–78.5%` OOR).
+- **Exp 7 (Truncated-Engine Ablation, Shared Full-Run Scaler, `rmse_common`, `h=20`):**
+  - Adding truncated engines improves `100%` LSTM by `-0.00053 [-0.00067, -0.00040]` (`-2.3%`, `5/5` seeds), while `Global DMD` shows near-zero change (`-0.00002 [-0.00008, +0.00004]`, spans zero). At matched ~`496`-engine counts, `100%` full-run LSTM beats `50%` mixed (`+0.00032` higher error for mixed), confirming full-run engines remain more informative per unit than truncated ones.
+
+### D. Stage 8 Maintenance Warning Prototype (`reports/warning_module.md`)
+
+- **Causal PCA HI Selection (VAL only):** `per_dataset` PCA won in **5/5** seeds (`VAL unified Spearman = 0.7910`, quality score `0.7806` vs `pooled` `0.6999` / `0.5811`).
+- **VAL Calibration:** `critical_threshold` (`25th` percentile final-cycle `train_full` TRAIN HI) ranged `0.5972–0.6294`; VAL-tuned `warning_threshold` (`alpha <= 0.05` healthy engine FA) ranged `0.455–0.465` with `k ∈ {2, 3}`.
+- **Primary (`source = train_full`, `392` unique engines) Held-Out Test Performance:**
+
+| Method | Lead Time (Mean `[95% CI]`, Med) | Healthy Engine FA Rate `[95% CI]` | Missed Rate `[95% CI]` | Crit Lead `[95% CI]` |
+| --- | ---: | ---: | ---: | ---: |
+| `No-Forecast Baseline` | `47.5 [44.0, 49.8]` (`41.9`) | `2.8% [0.9%, 3.6%]` | `1.9% [0.6%, 2.8%]` | `15.1 [13.9, 16.2]` |
+| `Persistence Forecast` | `98.1 [92.4, 102.9]` (`84.4`) | `31.0% [25.1%, 33.6%]` | `0.0% [0.0%, 0.0%]` | `29.2 [27.2, 30.4]` |
+| `Hankel-DMD (Local)` | `59.6 [56.0, 63.2]` (`52.4`) | `6.9% [4.3%, 9.0%]` | `0.0% [0.0%, 0.0%]` | `22.0 [20.3, 22.9]` |
+| `Hankel-DMD (Global)` | `66.3 [61.9, 69.5]` (`58.4`) | `8.2% [5.1%, 10.5%]` | `0.0% [0.0%, 0.0%]` | `27.4 [25.3, 28.6]` |
+| `LSTM (Tuned)` | `64.5 [60.6, 67.2]` (`58.4`) | `6.2% [3.4%, 8.0%]` | `0.0% [0.0%, 0.0%]` | `27.4 [25.3, 28.4]` |
+
+- **Does forecasting help?** Relative to `no_forecast_baseline`, `LSTM` (`+17.05` lead cycles, `[+15.90, +18.21]`, `+3.49%` FA) and `Global DMD` (`+18.82` lead cycles, `[+17.43, +20.27]`, `+5.57%` FA) eliminate `No-Forecast`'s `1.9%` missed warnings (`5.1%` in `FD002`) without triggering the `31.0%` false-alarm spike seen in unsmoothed `Persistence`. Along the illustrative threshold-sweep curve, Pareto differences between `LSTM` and `Global DMD` remain modest (`-1.76 [-2.61, -0.95]` lead cycles paired with `-2.0%` fewer false alarms for `LSTM`).
+- **Secondary Censored Set (`test_truncated`, `367` engines — NEVER mixed into primary):** Warned rates before censoring `31.8%` (`No-Forecast`), `40.7%` (`Local DMD`), `44.4%` (`Global DMD`), `44.0%` (`LSTM`), `61.8%` (`Persistence`).
+
+---
+
+## 6. Limitations
+
+1. **All data are simulated:** NASA C-MAPSS represents numerical thermo-mechanical simulation trajectories rather than field telemetry; the Stage 8 warning module is a prototype decision-support aid, not a field failure-date predictor.
+2. **5-seed variability (`15` seeds for Exp 2 small fractions):** Primary splits cover seeds `0–4` (`15` seeds only for `5%, 10%, 25%` fractions in Exp 2).
+3. **Shared engines across seeds:** Unified seeds partition overlapping subsets of the same `1,416` C-MAPSS engines; cross-seed averages do not multiply effective independent sample size (engine-level bootstrap resamples over unique held-out engines).
+4. **Frozen hyperparameters across transfer, truncation & noise experiments:** `pre-test-freeze` hyperparameters stay fixed across subsets, cross-domain transfer, noise injection, and truncated ablations (except the separately labeled Exp 2 `retuned` series).
+5. **Pooled tuning protocol in earlier stages:** Stage 4/5 hyperparameters (`configs/hankel_dmd_best.yaml`, `configs/lstm_best.yaml`) were tuned once on unified VAL before `pre-test-freeze`.
+6. **Test-set reuse across Stages 6–8 & truncated RUL contamination:** Core comparison, Exp 1–7, and Stage 8 reuse the same held-out test engine partitions (with Stage 8 thresholds calibrated strictly on TRAIN+VAL before test evaluation). Truncated `test_FD00X` engines used in forecasting splits cannot be reused for an uncontaminated RUL study without re-splitting.
+7. **Experiment 6 invalid transfer cells & Variant B sensitivity analysis:** Four `single->multi-regime` transfers fail the `<10%` out-of-range check (`~77.5%–78.5%` OOR) and are excluded from shift averages. Variant B (`target_train_normalized`) is strictly a **target-statistics renormalization sensitivity test**, not a domain-adaptation improvement over Variant A.
+8. **Experiment 8 skipped:** Official N-CMAPSS downloads returned HTTP `403`/`404` and were skipped safely under disk/checksum rules.
+9. **Stage definitions depend on total life:** `life_fraction = cycle / life_total` relies on observed failure length (`train_full`) or `last_observed_cycle + RUL_FD00X` (`test_truncated`), making truncated warning lead times right-censored.
+10. **Uncertainty of the noise-floor estimate:** The Savitzky-Golay (`w=7, polyorder=1`) 1-step floor carries approximation error in rapid-curvature regions; excess-error tables appear strictly in Appendix A with a `±10%` floor sensitivity range.
+11. **MAPE near-zero instability & regime assumption:** Min-max normalized signals trigger `mape_eps = 0.05` denominator exclusions; multi-condition scaling and `global_scope='per_dataset'` routing/PCA assume known operating regimes (`op_setting_1..3` observed at inference) and subset identity.
+
+---
+
+## 7. Key Decisions Log
+
+1. **`data.use_truncated_for_forecasting: true` (Stage 1B):** Expands usable dataset from `100` to `1,416` engines (`196,590` `(30,20)` windows). Truncated engines carry `observed=True` strictly on recorded cycles with zero imputation and never enter Stage 8 primary failure-observed warning metrics.
+2. **Collision-free `engine_uid` & resolved FD004 counts (`Stage 1B`):** Uses `{dataset}_{train|test}_{engine_id}` across `1,416` engines and verified `249` train / `248` test FD004 engines.
+3. **Train-only `KMeans (k=6)` regimes & per-(regime, sensor) min-max scaling (`Stage 2`):** Lexicographically sorted centroids guarantee `regime_id=0` matches sea-level (`FD001`/`FD003`); degenerate constant channels (`1, 5, 18, 19`, plus `16` in 4 regimes) use `scale=1e-8`; val/test outputs stay unclipped.
+4. **Regime-normalized `12`-sensor default set (`Stage 2`, `configs/sensors_common.yaml`):** Intersection across all `4` subsets and `5` seeds (`trend >= 0.24`, `noise < 0.25`) selects `2, 3, 4, 8, 9, 11, 13, 14, 15, 17, 20, 21` (alternative union keeps `14` adding `7, 12`).
+5. **Lazy float32 windowing (`Stage 2`, `src/data/windows.py`):** Holds per-engine trajectories in `~15.68 MB` and never materializes full `X/Y` arrays to disk; `target_regime_ids` inverse-scales targets/predictions only for physical reporting (`regimes` are never forecast).
+6. **Stacking, stability & VAL selections (`Stages 3–5`):** Latest-first Hankel stacking `z_t = [x_t; ...; x_{t-q+1}]`; eigenvalue stabilization left off per Stage 4 VAL ablation; `LSTM` keeps `stride_train=1` on RTX 5050 CUDA (`~2.28s/epoch`); `pre-test-freeze` tag locked hyperparameters prior to Stage 6.
+7. **Common scale `rmse_common` & Stage 8 VAL calibration (`Stages 7C–8`):** Standardized cross-dataset comparisons using pooled TRAIN sensor stds; fixed `configs/warning.yaml` prior to test evaluation; selected `per_dataset` causal PCA HI (`alpha=0.25`) and `(warning_threshold, k)` strictly on VAL.

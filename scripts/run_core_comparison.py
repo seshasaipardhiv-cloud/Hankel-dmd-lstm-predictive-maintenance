@@ -9,6 +9,7 @@ reports/core_comparison.md purely from saved CSV outputs.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import logging
@@ -811,13 +812,14 @@ def write_core_comparison_report(
 
 def run_core_comparison(
     config_path: str | Path | None = None,
+    quick: bool = False,
 ) -> dict[str, Path]:
     """Execute frozen Stage 6 test comparison across unified & legacy FD001 protocols."""
     cfg = load_config(config_path)
     root = Path(cfg.get("_project_root", get_project_root()))
     results_dir = root / "results"
     figures_dir = resolve_path(cfg, "figures_dir")
-    ckpt_dir = resolve_path(cfg, "checkpoints_dir") / "core_test"
+    ckpt_dir = resolve_path(cfg, "checkpoints_dir") / ("quick_smoke_core" if quick else "core_test")
     results_dir.mkdir(parents=True, exist_ok=True)
 
     dmd_cfg = yaml.safe_load((root / "configs" / "hankel_dmd_best.yaml").read_text(encoding="utf-8"))
@@ -826,8 +828,8 @@ def run_core_comparison(
     LOGGER.info("Pre-test freeze verified | commit=%s | config_sha256=%s", git_commit, config_hash)
 
     df = load_unified_cmapss(config_path)
-    unified_seeds = [int(s) for s in cfg["expanded_split_seeds"]]
-    legacy_seeds = [int(s) for s in cfg["split_seeds"]]
+    unified_seeds = [int(cfg["expanded_split_seeds"][0])] if quick else [int(s) for s in cfg["expanded_split_seeds"]]
+    legacy_seeds = [int(cfg["split_seeds"][0])] if quick else [int(s) for s in cfg["split_seeds"]]
 
     long_parts: list[pd.DataFrame] = []
     pe_parts: list[pd.DataFrame] = []
@@ -977,6 +979,9 @@ def run_core_comparison(
             mape_excluded_points_mean=("mape_excluded_points", "mean"),
         )
     )
+    for col in summary_df.columns:
+        if col.endswith("_std"):
+            summary_df[col] = summary_df[col].fillna(0.0)
     summary_df["git_commit"] = git_commit
     summary_df["config_hash"] = config_hash
 
@@ -1024,7 +1029,10 @@ def run_core_comparison(
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Stage 6 frozen core held-out test comparison.")
+    parser.add_argument("--quick", action="store_true", help="Smoke test on first seed of unified & legacy splits only.")
+    args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
-    outputs = run_core_comparison()
+    outputs = run_core_comparison(quick=args.quick)
     for name, path in outputs.items():
         print(f"Saved {name}: {path}")

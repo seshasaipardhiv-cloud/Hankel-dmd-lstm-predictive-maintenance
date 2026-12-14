@@ -1,0 +1,4 @@
+seed,model,n_configs,total_tuning_sec_seed0,est_5seed_tuning_sec,svd_cache_sec_seed0,device
+0,hankel_dmd_local,48,121.2461829999811,606.2309149999055,0.0,CPU (NumPy)
+0,hankel_dmd_global_per_dataset,120,179.38939749999554,896.9469874999777,111.50482000006014,CPU (NumPy)
+0,linear_trend,6,5.5952372000028845,27.976186000014422,0.0,CPU (NumPy)
